@@ -1,0 +1,29 @@
+# 虚拟环境
+.venv/
+
+# Python 缓存
+__pycache__/
+*.py[oc]
+*.egg-info/
+build/
+dist/
+
+# 工具缓存
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+
+# 本地配置和密钥
+.env
+.env.*
+!.env.example
+
+# 生成物
+*.zip
+*.log
+showcase/**/source/
+models/
+
+# REFM 运行时
+.refm/
