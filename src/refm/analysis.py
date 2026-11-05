@@ -17,6 +17,11 @@ MINOR_PROFILE = np.array(
 )
 NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
+# 解码缓存格式版本；解码逻辑变了就加一。
+DECODE_VERSION = 1
+# 分析算法版本；算法变了就加一，旧缓存自动失效。
+HARMONY_VERSION = 1
+
 
 class AnalysisError(Exception):
     """分析失败"""
@@ -36,9 +41,27 @@ class HarmonyResult:
     trim_offset_sec: float
 
 
-def load_mono(path: str | Path, sample_rate: int = 22050) -> np.ndarray:
-    """用 PyAV 解码成单声道 float32, 并重采样到指定采样率"""
+def load_mono(
+    path: str | Path,
+    sample_rate: int = 22050,
+    cache_dir: Path | None = None,
+    cache_key: str | None = None,
+) -> np.ndarray:
+    """用 PyAV 解码成单声道 float32, 并重采样到指定采样率。
+
+    给了 cache_dir + cache_key 时，按内容哈希缓存解码结果，不按路径缓存。
+    """
     audio_path = Path(path).expanduser()
+    cache_path: Path | None = None
+    if cache_dir is not None and cache_key is not None:
+        cache_path = (
+            cache_dir / "audio" / f"{cache_key}-mono-{sample_rate}-v{DECODE_VERSION}.npy"
+        )
+        if cache_path.exists():
+            try:
+                return np.load(cache_path)
+            except (OSError, ValueError):
+                cache_path.unlink(missing_ok=True)
 
     try:
         import av
@@ -70,8 +93,16 @@ def load_mono(path: str | Path, sample_rate: int = 22050) -> np.ndarray:
     data = np.concatenate(chunks, axis=1)
     # 如果是多声道音频，只取第一声道
     mono = data[0] if data.ndim == 2 else data
-    # 返回numpy数组
-    return np.asarray(mono, dtype=np.float32)
+    result = np.asarray(mono, dtype=np.float32)
+
+    if cache_path is not None:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = cache_path.with_name(cache_path.name + ".tmp")
+        with tmp.open("wb") as handle:
+            np.save(handle, result)
+        tmp.replace(cache_path)
+
+    return result
 
 
 def estimate_key(chroma: np.ndarray) -> tuple[str, str, float]:
@@ -101,14 +132,19 @@ def estimate_key(chroma: np.ndarray) -> tuple[str, str, float]:
     return NOTE_NAMES[best[1]], best[2], confidence
 
 
-def analyze_harmony(path: str | Path, sample_rate: int = 22050) -> HarmonyResult:
+def analyze_harmony(
+    path: str | Path,
+    sample_rate: int = 22050,
+    cache_dir: Path | None = None,
+    cache_key: str | None = None,
+) -> HarmonyResult:
     """分析 BPM、拍点和调性"""
     try:
         import librosa
     except ImportError as exc:
         raise AnalysisError("缺少 librosa 库") from exc
 
-    y = load_mono(path, sample_rate)
+    y = load_mono(path, sample_rate, cache_dir=cache_dir, cache_key=cache_key)
     if y.size == 0:
         raise AnalysisError("该音频为空")
 
@@ -145,19 +181,29 @@ def analyze_harmony(path: str | Path, sample_rate: int = 22050) -> HarmonyResult
     )
 
 
+def harmony_path(workspace: Path, song_id: str) -> Path:
+    """分析结果文件路径。"""
+    return workspace / "analysis" / f"{song_id}-harmony.json"
+
+
 def save_harmony(
     result: HarmonyResult,
     song_id: str,
     audio_path: Path,
     workspace: Path,
+    sha256: str | None = None,
+    sample_rate: int = 22050,
 ) -> Path:
     """完整分析结果写入 <workspace>/analysis/<song_id>-harmony.json"""
     analysis_dir = workspace / "analysis"
     analysis_dir.mkdir(parents=True, exist_ok=True)
-    output_path = analysis_dir / f"{song_id}-harmony.json"
+    output_path = harmony_path(workspace, song_id)
     payload = {
         "song_id": song_id,
         "path": str(audio_path),
+        "sha256": sha256,
+        "sample_rate": sample_rate,
+        "algorithm_version": HARMONY_VERSION,
         **asdict(result),
     }
     output_path.write_text(
@@ -165,3 +211,36 @@ def save_harmony(
         encoding="utf-8",
     )
     return output_path
+
+
+def load_cached_harmony(
+    analysis_path: Path,
+    sha256: str,
+    sample_rate: int = 22050,
+) -> HarmonyResult | None:
+    """只有内容哈希、采样率、算法版本都匹配时才复用旧结果。"""
+    if not analysis_path.exists():
+        return None
+    try:
+        data = json.loads(analysis_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+    if data.get("algorithm_version") != HARMONY_VERSION:
+        return None
+    if data.get("sha256") != sha256 or data.get("sample_rate") != sample_rate:
+        return None
+
+    try:
+        return HarmonyResult(
+            bpm=float(data["bpm"]),
+            beat_count=int(data["beat_count"]),
+            beats=[float(beat) for beat in data["beats"]],
+            tonic=str(data["tonic"]),
+            mode=str(data["mode"]),
+            confidence=float(data["confidence"]),
+            duration_sec=float(data["duration_sec"]),
+            trim_offset_sec=float(data["trim_offset_sec"]),
+        )
+    except (KeyError, TypeError, ValueError):
+        return None

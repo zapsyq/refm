@@ -85,7 +85,7 @@ def load_song_record(workspace: Path, song_id: str) -> SongRecord:
     """读取已导入的歌曲记录"""
     record_path = workspace / "songs" / f"{song_id}.json"
     if not record_path.exists():
-        raise AudioImportError(f"找不到歌曲记录: {record_path}")
+        raise AudioImportError(f"未找到歌曲记录: {record_path}")
     try:
         data = json.loads(record_path.read_text(encoding="utf-8"))
         return SongRecord(**data)
