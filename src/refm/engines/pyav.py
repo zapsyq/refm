@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
+
 
 class AudioProbeError(Exception):
     """音频探测失败"""
@@ -100,3 +102,44 @@ def probe_audio(path: str | Path) -> AudioInfo:
         raise
     except Exception as exc:
         raise AudioProbeError(f"无法读取音频: {exc}") from exc
+
+
+class AudioDecodeError(Exception):
+    """音频解码失败"""
+
+
+def decode_mono(path: str | Path, sample_rate: int = 22050) -> np.ndarray:
+    """用 PyAV 把音频解码成单声道 float32, 并重采样到指定采样率"""
+    audio_path = Path(path).expanduser()
+
+    try:
+        import av
+    except ImportError as exc:
+        raise AudioDecodeError("缺少 PyAV 库") from exc
+
+    try:
+        with av.open(str(audio_path)) as container:
+            stream = next((item for item in container.streams if item.type == "audio"), None)
+            if stream is None:
+                raise AudioDecodeError("文件中无音频流")
+
+            resampler = av.AudioResampler(format="fltp", layout="mono", rate=sample_rate)
+            chunks = []
+            for frame in container.decode(audio=0):
+                for output in resampler.resample(frame):
+                    chunks.append(output.to_ndarray())
+            for output in resampler.resample(None):
+                chunks.append(output.to_ndarray())
+    except AudioDecodeError:
+        raise
+    except Exception as exc:
+        raise AudioDecodeError(f"无法解码音频: {exc}") from exc
+
+    if not chunks:
+        raise AudioDecodeError("未解码出音频数据")
+
+    # 0是声道, 1是时间, 按时间顺序排序数据块
+    data = np.concatenate(chunks, axis=1)
+    # 如果是多声道音频，只取第一声道
+    mono = data[0] if data.ndim == 2 else data
+    return np.asarray(mono, dtype=np.float32)
