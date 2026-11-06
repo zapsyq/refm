@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+
 from dataclasses import dataclass
 from pathlib import Path
-
 import numpy as np
 
 
@@ -16,12 +16,19 @@ class AudioProbeError(Exception):
 class AudioInfo:
     """音频流基础信息"""
 
+    # 文件格式
     format: str
+    # 时长
     duration_sec: float
+    # 采样率
     sample_rate: int
+    # 声道数
     channels: int
+    # 音频编码格式
     codec: str
+    # 位深
     bits_per_sample: int | None
+    # 采样帧数
     frames: int | None
 
 
@@ -53,12 +60,16 @@ def probe_audio(path: str | Path) -> AudioInfo:
             suffix = audio_path.suffix.lower()
             lossless = suffix in {".wav", ".flac", ".aiff", ".aif", ".alac"}
 
+            # 位深
             bits_per_sample: int | None = None
+            # 总采样数
             total_samples: int | None = None
 
             if duration <= 0:
                 # 有些容器头部没有总时长，只能解码计数
+                # 占位格式
                 first_format = None
+                # 累加采样点数
                 decoded_samples = 0
                 for frame in container.decode(audio=0):
                     if first_format is None:
@@ -78,6 +89,7 @@ def probe_audio(path: str | Path) -> AudioInfo:
                 except Exception:
                     bits_per_sample = None
 
+            # 采样帧数
             frames: int | None = None
             if total_samples is not None:
                 frames = total_samples
