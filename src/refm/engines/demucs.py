@@ -37,7 +37,7 @@ def separate(path: str | Path, output_dir: str | Path) -> dict[str, Path]:
 
     input_path = Path(path).expanduser()
     if not input_path.is_file():
-        raise DemucsError(f"音频文件不存在: {input_path}")
+        raise DemucsError(f"文件不存在: {input_path}")
 
     # 转换为Path对象
     output_dir = Path(output_dir)

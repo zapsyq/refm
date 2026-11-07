@@ -7,7 +7,7 @@ from pathlib import Path
 
 from refm.application.errors import AudioImportError
 from refm.domain.song import SongRecord
-from refm.engines.pyav import AudioProbeError, probe_audio
+from refm.engines.pyav import PyAvError, probe_audio
 
 # 计算 SHA-256 时的读取块大小
 CHUNK_SIZE = 1024 * 1024
@@ -33,7 +33,7 @@ def import_audio(path: str | Path) -> SongRecord:
 
     try:
         info = probe_audio(audio_path)
-    except AudioProbeError as exc:
+    except PyAvError as exc:
         raise AudioImportError(str(exc)) from exc
 
     if info.sample_rate <= 0:

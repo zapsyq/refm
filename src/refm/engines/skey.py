@@ -28,8 +28,7 @@ NOTE_NAMES = {
 
 INSTALL_HINT = (
     "缺少 S-KEY 库\n"
-    "  uv sync --extra skey\n"
-    "  uv run --extra skey python -m refm.cli key <音频>"
+    "  uv sync --extra skey"
 )
 
 CHECKPOINT_HINT = (
@@ -42,13 +41,14 @@ class SkeyError(Exception):
     """S-KEY 调性检测失败"""
 
 
-def _ensure_available() -> None:
+def _ensure_available():
     """确认 S-KEY 和 torch 已安装"""
     try:
-        import skey
         import torch
+        from skey.key_detection import key_map
     except ImportError as exc:
         raise SkeyError(INSTALL_HINT) from exc
+    return torch, key_map
 
 
 def _checkpoint_path() -> Path:
@@ -96,12 +96,9 @@ def _load_audio(path: str | Path, sample_rate: int, torch):
 
 def estimate_key(path: str | Path) -> tuple[str, str, float]:
     """用 S-KEY 分析调性, 返回主音/调式/置信度"""
-    _ensure_available()
+    torch, key_map = _ensure_available()
 
     checkpoint_path = _checkpoint_path()
-
-    import torch
-    from skey.key_detection import key_map
 
     # S-KEY 加载时会向 stdout 和 root logger 输出进度信息, 避免污染 CLI 输出
     root_logger = logging.getLogger()

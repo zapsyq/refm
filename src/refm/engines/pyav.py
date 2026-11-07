@@ -8,8 +8,17 @@ from pathlib import Path
 import numpy as np
 
 
-class AudioProbeError(Exception):
-    """音频探测失败"""
+class PyAvError(Exception):
+    """PyAV 不可用或处理失败"""
+
+
+def _ensure_available():
+    """确认 PyAV 可用"""
+    try:
+        import av
+    except ImportError as exc:
+        raise PyAvError("缺少 PyAV 库") from exc
+    return av
 
 
 @dataclass(frozen=True)
@@ -32,14 +41,15 @@ class AudioInfo:
     frames: int | None
 
 
+class AudioProbeError(PyAvError):
+    """音频探测失败"""
+    
+
 def probe_audio(path: str | Path) -> AudioInfo:
     """用 PyAV 读取容器和第一条音频流的元数据"""
     audio_path = Path(path).expanduser()
 
-    try:
-        import av
-    except ImportError as exc:
-        raise AudioProbeError("缺少 PyAV 库") from exc
+    av = _ensure_available()
 
     try:
         with av.open(str(audio_path)) as container:
@@ -116,7 +126,7 @@ def probe_audio(path: str | Path) -> AudioInfo:
         raise AudioProbeError(f"无法读取音频: {exc}") from exc
 
 
-class AudioDecodeError(Exception):
+class AudioDecodeError(PyAvError):
     """音频解码失败"""
 
 
@@ -124,10 +134,7 @@ def decode_mono(path: str | Path, sample_rate: int = 22050) -> np.ndarray:
     """用 PyAV 把音频解码成单声道 float32, 并重采样到指定采样率"""
     audio_path = Path(path).expanduser()
 
-    try:
-        import av
-    except ImportError as exc:
-        raise AudioDecodeError("缺少 PyAV 库") from exc
+    av = _ensure_available()
 
     try:
         with av.open(str(audio_path)) as container:

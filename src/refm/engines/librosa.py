@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from refm.engines.pyav import AudioDecodeError, decode_mono
+from refm.engines.pyav import PyAvError, decode_mono
 
 MODEL = "librosa"
 
@@ -15,19 +15,25 @@ class BpmError(Exception):
     """BPM 检测失败"""
 
 
+def _ensure_available():
+    """确认 librosa 可用"""
+    try:
+        import librosa
+    except ImportError as exc:
+        raise BpmError("缺少 librosa 库") from exc
+    return librosa
+
+
 def estimate_bpm(
     path: str | Path,
     sample_rate: int = 22050,
 ) -> tuple[float, list[float]]:
     """估计 BPM 和拍点"""
-    try:
-        import librosa
-    except ImportError as exc:
-        raise BpmError("缺少 librosa 库") from exc
+    librosa = _ensure_available()
 
     try:
         y = decode_mono(path, sample_rate)
-    except AudioDecodeError as exc:
+    except PyAvError as exc:
         raise BpmError(str(exc)) from exc
 
     if y.size == 0:

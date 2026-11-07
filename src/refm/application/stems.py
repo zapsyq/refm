@@ -17,6 +17,7 @@ def separate_stems(path: str | Path, song_id: str, workspace: Path) -> StemResul
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # 临时目录放在输出目录下, 保证移动到最终位置是同盘原子操作
+    # 分轨是目录树, 用TemporaryDirectory包成一个临时目录
     with tempfile.TemporaryDirectory(dir=output_dir) as temp_dir:
         try:
             stems = separate(path, temp_dir)
