@@ -5,15 +5,12 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+from refm.application.errors import AudioImportError
 from refm.domain.song import SongRecord
 from refm.engines.pyav import AudioProbeError, probe_audio
 
 # 计算 SHA-256 时的读取块大小
 CHUNK_SIZE = 1024 * 1024
-
-
-class AudioImportError(Exception):
-    """导入失败时抛出的可读错误"""
 
 
 def sha256_file(path: Path) -> str:

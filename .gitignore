@@ -24,6 +24,10 @@ dist/
 *.log
 showcase/**/source/
 models/
+*.pt
+*.ckpt
+*.onnx
+*.safetensors
 
 # REFM 运行时
 .refm/
