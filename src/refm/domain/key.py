@@ -9,6 +9,7 @@ from dataclasses import dataclass
 class KeyResult:
     """调性结果。"""
 
+    model: str
     tonic: str
     mode: str
     confidence: float

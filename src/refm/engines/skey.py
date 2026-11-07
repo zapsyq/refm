@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import logging
 from functools import lru_cache
 from pathlib import Path
+
+MODEL = "skey"
 
 # S-KEY 输出的音名映射到项目里的写法
 NOTE_NAMES = {
@@ -98,18 +103,26 @@ def estimate_key(path: str | Path) -> tuple[str, str, float]:
     import torch
     from skey.key_detection import key_map
 
-    sample_rate, hcqt, chromanet, crop_fn = _components(str(checkpoint_path))
-
+    # S-KEY 加载时会向 stdout 和 root logger 输出进度信息, 避免污染 CLI 输出
+    root_logger = logging.getLogger()
+    previous_level = root_logger.level
+    root_logger.setLevel(logging.WARNING)
     try:
-        waveform = _load_audio(path, sample_rate, torch)
-        with torch.no_grad():
-            batch = waveform.unsqueeze(0)
-            cropped = crop_fn(hcqt(batch), torch.zeros(1))
-            logits = chromanet(cropped)
-            probabilities = torch.softmax(torch.mean(logits, dim=0), dim=-1)
-            index = int(probabilities.argmax())
+        with contextlib.redirect_stdout(io.StringIO()):
+            sample_rate, hcqt, chromanet, crop_fn = _components(str(checkpoint_path))
+            waveform = _load_audio(path, sample_rate, torch)
+            with torch.no_grad():
+                batch = waveform.unsqueeze(0)
+                cropped = crop_fn(hcqt(batch), torch.zeros(1))
+                logits = chromanet(cropped)
+                probabilities = torch.softmax(torch.mean(logits, dim=0), dim=-1)
+                index = int(probabilities.argmax())
+    except SkeyError:
+        raise
     except Exception as exc:
         raise SkeyError(str(exc)) from exc
+    finally:
+        root_logger.setLevel(previous_level)
 
     tonic, mode = key_map[index].split()
     return NOTE_NAMES[tonic], mode.lower(), float(probabilities[index])

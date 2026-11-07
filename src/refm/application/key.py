@@ -6,8 +6,7 @@ from pathlib import Path
 
 from refm.application.errors import AnalysisError
 from refm.domain.key import KeyResult
-from refm.engines.skey import SkeyError
-from refm.engines.skey import estimate_key as estimate_key_skey
+from refm.engines.skey import MODEL, SkeyError, estimate_key as estimate_key_skey
 
 
 def estimate_key(path: str | Path) -> KeyResult:
@@ -18,6 +17,7 @@ def estimate_key(path: str | Path) -> KeyResult:
         raise AnalysisError(str(exc)) from exc
 
     return KeyResult(
+        model=MODEL,
         tonic=tonic,
         mode=mode,
         confidence=round(confidence, 3),

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 class BpmResult:
     """BPM、拍点结果"""
 
+    model: str
     bpm: float
     beat_count: int
     beats: list[float]

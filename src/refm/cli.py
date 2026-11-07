@@ -100,8 +100,8 @@ def _save_result(
 ) -> Path:
     """结果写入 <workspace>/analysis/<song_id>-<kind>.json"""
     fields = {
-        "sample_rate": 22050,
         **asdict(result),
+        "sample_rate": 22050,
     }
     return _save_analysis(kind, fields, record, workspace)
 
@@ -155,6 +155,7 @@ def _run_bpm(argv: list[str]) -> int:
         payload = {
             "song_id": record.song_id,
             "path": record.path,
+            "model": result.model,
             "bpm": result.bpm,
             "beat_count": result.beat_count,
             "beats": result.beats,
@@ -163,6 +164,7 @@ def _run_bpm(argv: list[str]) -> int:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         print(f"歌曲: {record.path}")
+        print(f"模型: {result.model}")
         print(f"BPM: {result.bpm:.2f}")
         print(f"拍点: {result.beat_count}")
         print(f"结果: {result_path}")
@@ -191,6 +193,7 @@ def _run_key(argv: list[str]) -> int:
         payload = {
             "song_id": record.song_id,
             "path": record.path,
+            "model": result.model,
             "tonic": result.tonic,
             "mode": result.mode,
             "confidence": result.confidence,
@@ -199,6 +202,7 @@ def _run_key(argv: list[str]) -> int:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         print(f"歌曲: {record.path}")
+        print(f"模型: {result.model}")
         print(f"调性: {result.tonic} {result.mode}（置信度 {result.confidence:.2f}）")
         print(f"结果: {result_path}")
     return 0
