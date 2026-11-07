@@ -40,8 +40,8 @@ class SkeyError(Exception):
 def _ensure_available() -> None:
     """确认 S-KEY 和 torch 已安装"""
     try:
-        import skey  
-        import torch  
+        import skey
+        import torch
     except ImportError as exc:
         raise SkeyError(INSTALL_HINT) from exc
 

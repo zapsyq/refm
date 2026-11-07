@@ -8,8 +8,10 @@ license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "av>=18.1.0",
-    "librosa>=0.11.0",
+    "basic-pitch>=0.4.0",
     "demucs>=4.1.0",
+    "librosa>=0.11.0",
+    "onnxruntime>=1.17",
 ]
 
 [project.optional-dependencies]
@@ -22,6 +24,15 @@ environments = [
     "sys_platform == 'win32'",
     "sys_platform == 'linux'",
     "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+
+# Basic Pitch 使用 ONNX 后端, 无需 TensorFlow / CoreML
+# resampy 覆盖为 0.4.3: 0.4.2 依赖的 pkg_resources 已从 setuptools 移除
+override-dependencies = [
+    "coremltools; sys_platform == 'never'",
+    "resampy>=0.4.3",
+    "tensorflow; sys_platform == 'never'",
+    "tensorflow-macos; sys_platform == 'never'",
 ]
 
 [[tool.uv.index]]

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import shutil
+import os
 import tempfile
 from pathlib import Path
 
@@ -16,17 +16,20 @@ def separate_stems(path: str | Path, song_id: str, workspace: Path) -> StemResul
     output_dir = workspace / "stems" / song_id
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.TemporaryDirectory() as temp_dir:
+    # 临时目录放在输出目录下, 保证移动到最终位置是同盘原子操作
+    with tempfile.TemporaryDirectory(dir=output_dir) as temp_dir:
         try:
             stems = separate(path, temp_dir)
         except DemucsError as exc:
             raise AnalysisError(str(exc)) from exc
 
         final: dict[str, str] = {}
-        for name in STEM_NAMES:
-            target = output_dir / f"{name}.wav"
-            target.unlink(missing_ok=True)
-            shutil.move(str(stems[name]), target)
-            final[name] = str(target)
+        try:
+            for name in STEM_NAMES:
+                target = output_dir / f"{name}.wav"
+                os.replace(stems[name], target)
+                final[name] = str(target)
+        except OSError as exc:
+            raise AnalysisError(f"写入分轨失败: {exc}") from exc
 
     return StemResult(model=MODEL, stems=final)

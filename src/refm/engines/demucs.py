@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
 
-MODEL = "htdemucs_ft"
+MODEL = "htdemucs"
 STEM_NAMES = ("vocals", "drums", "bass", "other")
+TIMEOUT_SEC = 3600
 
 
 class DemucsError(Exception):
@@ -15,20 +17,28 @@ class DemucsError(Exception):
 
 
 def _ensure_available() -> None:
-    """确认 Demucs 已安装"""
+    """确认 Demucs 和 demucs.separate 可用"""
     try:
-        import demucs  # noqa: F401
-    except ImportError as exc:
+        spec = importlib.util.find_spec("demucs.separate")
+    except ImportError:
+        spec = None
+
+    if spec is None:
         raise DemucsError(
-            "缺少 Demucs\n"
+            "缺少 Demucs 库\n"
             "  uv sync"
-        ) from exc
+        )
 
 
 def separate(path: str | Path, output_dir: str | Path) -> dict[str, Path]:
     """用 Demucs 分离四轨, 返回各轨路径"""
     _ensure_available()
 
+    input_path = Path(path).expanduser()
+    if not input_path.is_file():
+        raise DemucsError(f"文件不存在: {input_path}")
+
+    # 转换为Path对象
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -42,15 +52,35 @@ def separate(path: str | Path, output_dir: str | Path) -> dict[str, Path]:
         "cpu",
         "-o",
         str(output_dir),
-        str(path),
+        str(input_path),
     ]
-    completed = subprocess.run(command, check=False)
-    if completed.returncode != 0:
-        raise DemucsError(f"Demucs 失败, 退出码 {completed.returncode}")
 
-    track_dir = output_dir / MODEL / Path(path).stem
+    try:
+        completed = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=TIMEOUT_SEC,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise DemucsError(f"Demucs 分轨超时 ({TIMEOUT_SEC} 秒)") from exc
+
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout or "").strip()
+        if len(detail) > 2000:
+            detail = detail[-2000:]
+        message = f"Demucs 分轨失败, 退出码 {completed.returncode}"
+        if detail:
+            message += f"\n{detail}"
+        raise DemucsError(message)
+
+    # Demucs CLI 输出格式: {output_dir}/{MODEL}/{track}/{stem}.wav
+    track_dir = output_dir / MODEL / input_path.stem
     stems = {name: track_dir / f"{name}.wav" for name in STEM_NAMES}
     missing = [str(p) for p in stems.values() if not p.is_file()]
     if missing:
-        raise DemucsError("Demucs 输出不完整: " + ", ".join(missing))
+        raise DemucsError("Demucs 未输出完整分轨: " + ", ".join(missing))
     return stems

@@ -13,6 +13,7 @@ from pathlib import Path
 from refm import __version__
 from refm.domain.bpm import BpmResult
 from refm.domain.key import KeyResult
+from refm.domain.midi import MidiResult
 from refm.domain.song import SongRecord
 from refm.domain.stems import StemResult
 
@@ -23,6 +24,7 @@ USAGE = """REFM - Reverse Engineering For Music
   python -m refm.cli bpm <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
   python -m refm.cli key <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
   python -m refm.cli stems <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
+  python -m refm.cli midi <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
 
 """
 
@@ -50,9 +52,44 @@ def _configure_utf8() -> None:
 def _tool_parser(prog: str, description: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=prog, description=description)
     parser.add_argument("path", help="音频文件路径")
-    parser.add_argument("--workspace", type=Path, default=None, help="工作区目录, 默认为 .refm")
+    parser.add_argument(
+        "--workspace",
+        type=Path,
+        default=None,
+        help="工作区目录, 默认为 .refm",
+    )
     parser.add_argument("--json", action="store_true", help="输出 JSON 格式")
     return parser
+
+
+def _workspace(args: argparse.Namespace) -> Path:
+    """解析工作区目录"""
+    if args.workspace is not None:
+        return args.workspace
+    return Path.cwd() / ".refm"
+
+
+def _save_analysis(
+    kind: str,
+    fields: dict,
+    record: SongRecord,
+    workspace: Path,
+) -> Path:
+    """把分析结果写入工作区"""
+    analysis_dir = workspace / "analysis"
+    analysis_dir.mkdir(parents=True, exist_ok=True)
+    output_path = analysis_dir / f"{record.song_id}-{kind}.json"
+    payload = {
+        "song_id": record.song_id,
+        "path": record.path,
+        "sha256": record.sha256,
+        **fields,
+    }
+    output_path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return output_path
 
 
 def _save_result(
@@ -62,21 +99,11 @@ def _save_result(
     workspace: Path,
 ) -> Path:
     """结果写入 <workspace>/analysis/<song_id>-<kind>.json"""
-    analysis_dir = workspace / "analysis"
-    analysis_dir.mkdir(parents=True, exist_ok=True)
-    output_path = analysis_dir / f"{record.song_id}-{kind}.json"
-    payload = {
-        "song_id": record.song_id,
-        "path": record.path,
-        "sha256": record.sha256,
+    fields = {
         "sample_rate": 22050,
         **asdict(result),
     }
-    output_path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    return output_path
+    return _save_analysis(kind, fields, record, workspace)
 
 
 def _save_stems_result(
@@ -85,21 +112,25 @@ def _save_stems_result(
     workspace: Path,
 ) -> Path:
     """结果写入 <workspace>/analysis/<song_id>-stems.json"""
-    analysis_dir = workspace / "analysis"
-    analysis_dir.mkdir(parents=True, exist_ok=True)
-    output_path = analysis_dir / f"{record.song_id}-stems.json"
-    payload = {
-        "song_id": record.song_id,
-        "path": record.path,
-        "sha256": record.sha256,
+    fields = {
         "model": result.model,
         "stems": result.stems,
     }
-    output_path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    return output_path
+    return _save_analysis("stems", fields, record, workspace)
+
+
+def _save_midi_result(
+    result: MidiResult,
+    record: SongRecord,
+    workspace: Path,
+) -> Path:
+    """结果写入 <workspace>/analysis/<song_id>-midi.json"""
+    fields = {
+        "model": result.model,
+        "midi_path": result.midi_path,
+        "note_count": result.note_count,
+    }
+    return _save_analysis("midi", fields, record, workspace)
 
 
 def _run_bpm(argv: list[str]) -> int:
@@ -109,7 +140,7 @@ def _run_bpm(argv: list[str]) -> int:
     from refm.application.bpm import estimate_bpm
     from refm.application.importing import import_audio
 
-    workspace = args.workspace if args.workspace is not None else Path.cwd() / ".refm"
+    workspace = _workspace(args)
 
     try:
         record = import_audio(args.path)
@@ -145,7 +176,7 @@ def _run_key(argv: list[str]) -> int:
     from refm.application.importing import import_audio
     from refm.application.key import estimate_key
 
-    workspace = args.workspace if args.workspace is not None else Path.cwd() / ".refm"
+    workspace = _workspace(args)
 
     try:
         record = import_audio(args.path)
@@ -180,7 +211,7 @@ def _run_stems(argv: list[str]) -> int:
     from refm.application.importing import import_audio
     from refm.application.stems import separate_stems
 
-    workspace = args.workspace if args.workspace is not None else Path.cwd() / ".refm"
+    workspace = _workspace(args)
 
     try:
         record = import_audio(args.path)
@@ -205,6 +236,43 @@ def _run_stems(argv: list[str]) -> int:
         print(f"模型: {result.model}")
         for name, path in result.stems.items():
             print(f"{name}: {path}")
+        print(f"结果: {result_path}")
+    return 0
+
+
+def _run_midi(argv: list[str]) -> int:
+    args = _tool_parser("refm midi", "把音频转成 MIDI").parse_args(argv)
+
+    from refm.application.errors import AnalysisError, AudioImportError
+    from refm.application.importing import import_audio
+    from refm.application.midi import transcribe_audio
+
+    workspace = _workspace(args)
+
+    try:
+        record = import_audio(args.path)
+        result = transcribe_audio(record.path, record.song_id, workspace)
+    except (AudioImportError, AnalysisError) as exc:
+        print(f"转谱失败: {exc}", file=sys.stderr)
+        return 1
+
+    result_path = _save_midi_result(result, record, workspace)
+
+    if args.json:
+        payload = {
+            "song_id": record.song_id,
+            "path": record.path,
+            "model": result.model,
+            "midi_path": result.midi_path,
+            "note_count": result.note_count,
+            "result_path": str(result_path),
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"歌曲: {record.path}")
+        print(f"模型: {result.model}")
+        print(f"音符: {result.note_count}")
+        print(f"MIDI: {result.midi_path}")
         print(f"结果: {result_path}")
     return 0
 
@@ -234,6 +302,10 @@ def main(argv: list[str] | None = None) -> int:
     # 分离分轨
     if args[0] == "stems":
         return _run_stems(args[1:])
+
+    # 音频转 MIDI
+    if args[0] == "midi":
+        return _run_midi(args[1:])
 
     print(f"未知命令: {args[0]}", file=sys.stderr)
     print(USAGE, file=sys.stderr)
