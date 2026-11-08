@@ -22,9 +22,11 @@ USAGE = """REFM - Reverse Engineering For Music
 用法:
   python -m refm.cli version
   python -m refm.cli bpm <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
+      [--engine librosa|muscriptor]
   python -m refm.cli key <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
   python -m refm.cli stems <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
   python -m refm.cli midi <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
+      [--engine basic-pitch|muscriptor] [--model PATH]
 
 """
 
@@ -134,7 +136,14 @@ def _save_midi_result(
 
 
 def _run_bpm(argv: list[str]) -> int:
-    args = _tool_parser("refm bpm", "分析音频的 BPM 和拍点").parse_args(argv)
+    parser = _tool_parser("refm bpm", "分析音频的 BPM 和拍点")
+    parser.add_argument(
+        "--engine",
+        choices=("librosa", "muscriptor"),
+        default="librosa",
+        help="BPM 检测引擎",
+    )
+    args = parser.parse_args(argv)
 
     from refm.application.errors import AnalysisError, AudioImportError
     from refm.application.bpm import estimate_bpm
@@ -144,7 +153,7 @@ def _run_bpm(argv: list[str]) -> int:
 
     try:
         record = import_audio(args.path)
-        result = estimate_bpm(record.path)
+        result = estimate_bpm(record.path, engine=args.engine)
     except (AudioImportError, AnalysisError) as exc:
         print(f"分析失败: {exc}", file=sys.stderr)
         return 1
@@ -245,7 +254,27 @@ def _run_stems(argv: list[str]) -> int:
 
 
 def _run_midi(argv: list[str]) -> int:
-    args = _tool_parser("refm midi", "把音频转成 MIDI").parse_args(argv)
+    parser = _tool_parser("refm midi", "把音频转成 MIDI")
+    parser.add_argument(
+        "--engine",
+        choices=("basic-pitch", "muscriptor"),
+        default="basic-pitch",
+        help="转谱引擎",
+    )
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="MuScriptor 模型: small/medium/large 或本地文件路径",
+    )
+    args = parser.parse_args(argv)
+
+    if args.engine != "muscriptor" and args.model is not None:
+        print("--model 只适用于 muscriptor", file=sys.stderr)
+        return 2
+
+    if args.engine == "muscriptor" and args.model is None:
+        print("muscriptor 需要指定 --model", file=sys.stderr)
+        return 2
 
     from refm.application.errors import AnalysisError, AudioImportError
     from refm.application.importing import import_audio
@@ -255,7 +284,13 @@ def _run_midi(argv: list[str]) -> int:
 
     try:
         record = import_audio(args.path)
-        result = transcribe_audio(record.path, record.song_id, workspace)
+        result = transcribe_audio(
+            record.path,
+            record.song_id,
+            workspace,
+            engine=args.engine,
+            model=args.model,
+        )
     except (AudioImportError, AnalysisError) as exc:
         print(f"转谱失败: {exc}", file=sys.stderr)
         return 1

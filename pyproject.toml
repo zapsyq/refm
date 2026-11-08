@@ -18,6 +18,9 @@ dependencies = [
 skey = [
     "skey",
 ]
+muscriptor = [
+    "muscriptor>=0.4.0,<0.5",
+]
 
 [tool.uv]
 environments = [
@@ -28,9 +31,11 @@ environments = [
 
 # Basic Pitch 使用 ONNX 后端, 无需 TensorFlow / CoreML
 # resampy 覆盖为 0.4.3: 0.4.2 依赖的 pkg_resources 已从 setuptools 移除
+# soundfile 覆盖为 0.14: S-KEY 限定 <0.14, MuScriptor 要求 >=0.14
 override-dependencies = [
     "coremltools; sys_platform == 'never'",
     "resampy>=0.4.3",
+    "soundfile>=0.14.0",
     "tensorflow; sys_platform == 'never'",
     "tensorflow-macos; sys_platform == 'never'",
 ]

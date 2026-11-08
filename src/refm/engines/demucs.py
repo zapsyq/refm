@@ -43,14 +43,13 @@ def separate(path: str | Path, output_dir: str | Path) -> dict[str, Path]:
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    # 设备由 Demucs 自动选择: 有 CUDA 则使用 CUDA, 否则回退 CPU
     command = [
         sys.executable,
         "-m",
         "demucs.separate",
         "-n",
         MODEL,
-        "-d",
-        "cpu",
         "-o",
         str(output_dir),
         str(input_path),

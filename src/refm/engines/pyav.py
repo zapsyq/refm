@@ -43,7 +43,7 @@ class AudioInfo:
 
 class AudioProbeError(PyAvError):
     """音频探测失败"""
-    
+
 
 def probe_audio(path: str | Path) -> AudioInfo:
     """用 PyAV 读取容器和第一条音频流的元数据"""

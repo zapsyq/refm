@@ -11,7 +11,7 @@ MODEL = "basic-pitch (ICASSP 2022, ONNX)"
 
 
 class BasicPitchError(Exception):
-    """Basic Pitch MIDI转换失败"""
+    """Basic Pitch MIDI 转换失败"""
 
 
 def _ensure_available():
@@ -35,7 +35,7 @@ def _ensure_available():
 
 
 def transcribe(path: str | Path, output_path: str | Path) -> int:
-    """ Basic Pitch MIDI转换 返回音符数"""
+    """ Basic Pitch MIDI 转换 返回音符数"""
     input_path = Path(path).expanduser()
     if not input_path.is_file():
         raise BasicPitchError(f"文件不存在: {input_path}")

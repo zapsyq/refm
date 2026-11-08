@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from typing import Any
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -20,7 +19,3 @@ class SongRecord:
     channels: int
     bits_per_sample: int | None
     frames: int | None
-
-    def to_dict(self) -> dict[str, Any]:
-        """将歌曲元数据对象转换为字典。"""
-        return asdict(self)

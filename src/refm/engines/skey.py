@@ -8,6 +8,8 @@ import logging
 from functools import lru_cache
 from pathlib import Path
 
+from refm.engines.device import select_device
+
 MODEL = "skey"
 
 # S-KEY 输出的音名映射到项目里的写法
@@ -63,7 +65,7 @@ def _checkpoint_path() -> Path:
 
 # 最多缓存两份模型
 @lru_cache(maxsize=2)
-def _components(checkpoint: str):
+def _components(checkpoint: str, device: str):
     """加载 S-KEY 模型, 同进程内复用"""
     import torch
     from skey.key_detection import load_checkpoint, load_model_components
@@ -71,7 +73,7 @@ def _components(checkpoint: str):
     try:
         ckpt = load_checkpoint(checkpoint)
         # hcqt: 特征图转换器; chromanet: 神经网络; crop_fn: 特征图裁剪工具
-        hcqt, chromanet, crop_fn = load_model_components(ckpt, torch.device("cpu"))
+        hcqt, chromanet, crop_fn = load_model_components(ckpt, torch.device(device))
     except Exception as exc:
         raise SkeyError(str(exc)) from exc
 
@@ -98,6 +100,7 @@ def estimate_key(path: str | Path) -> tuple[str, str, float]:
     """用 S-KEY 分析调性, 返回主音/调式/置信度"""
     torch, key_map = _ensure_available()
 
+    device = torch.device(select_device(torch))
     checkpoint_path = _checkpoint_path()
 
     # S-KEY 加载时会向 stdout 和 root logger 输出进度信息, 避免污染 CLI 输出
@@ -106,11 +109,11 @@ def estimate_key(path: str | Path) -> tuple[str, str, float]:
     root_logger.setLevel(logging.WARNING)
     try:
         with contextlib.redirect_stdout(io.StringIO()):
-            sample_rate, hcqt, chromanet, crop_fn = _components(str(checkpoint_path))
-            waveform = _load_audio(path, sample_rate, torch)
+            sample_rate, hcqt, chromanet, crop_fn = _components(str(checkpoint_path), str(device))
+            waveform = _load_audio(path, sample_rate, torch).to(device)
             with torch.no_grad():
                 batch = waveform.unsqueeze(0)
-                cropped = crop_fn(hcqt(batch), torch.zeros(1))
+                cropped = crop_fn(hcqt(batch), torch.zeros(1, device=device))
                 logits = chromanet(cropped)
                 probabilities = torch.softmax(torch.mean(logits, dim=0), dim=-1)
                 index = int(probabilities.argmax())
