@@ -34,7 +34,11 @@ def _ensure_available():
     return predict, build_icassp_2022_model_path(FilenameSuffix.onnx)
 
 
-def transcribe(path: str | Path, output_path: str | Path) -> int:
+def transcribe(
+    path: str | Path,
+    output_path: str | Path,
+    bpm: float | None = None,
+) -> int:
     """ Basic Pitch MIDI 转换 返回音符数"""
     input_path = Path(path).expanduser()
     if not input_path.is_file():
@@ -55,6 +59,7 @@ def transcribe(path: str | Path, output_path: str | Path) -> int:
             _, midi_data, note_events = predict(
                 str(input_path),
                 model_or_model_path=model_path,
+                midi_tempo=bpm if bpm is not None else 120,
             )
         midi_data.write(str(output_path))
     except Exception as exc:

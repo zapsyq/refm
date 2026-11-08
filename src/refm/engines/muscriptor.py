@@ -80,7 +80,12 @@ def model_label(model: str) -> str:
     return f"muscriptor ({name})"
 
 
-def transcribe(path: str | Path, output_path: str | Path, model: str) -> int:
+def transcribe(
+    path: str | Path,
+    output_path: str | Path,
+    model: str,
+    bpm: float | None = None,
+) -> int:
     """ MuScriptor MIDI 转换, 返回音符数"""
     _ensure_available()
 
@@ -109,6 +114,8 @@ def transcribe(path: str | Path, output_path: str | Path, model: str) -> int:
         "false",
         "--model",
         model_value,
+        "--bpm",
+        str(bpm if bpm is not None else 120),
     ]
 
     try:

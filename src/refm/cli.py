@@ -26,7 +26,7 @@ USAGE = """REFM - Reverse Engineering For Music
   python -m refm.cli key <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
   python -m refm.cli stems <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
   python -m refm.cli midi <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
-      [--engine basic-pitch|muscriptor] [--model PATH]
+      [--engine basic-pitch|muscriptor] [--model PATH] [--bpm N]
 
 """
 
@@ -266,6 +266,12 @@ def _run_midi(argv: list[str]) -> int:
         default=None,
         help="MuScriptor 模型: small/medium/large 或本地文件路径",
     )
+    parser.add_argument(
+        "--bpm",
+        type=float,
+        default=None,
+        help="MIDI 速度, 默认 120",
+    )
     args = parser.parse_args(argv)
 
     if args.engine != "muscriptor" and args.model is not None:
@@ -274,6 +280,10 @@ def _run_midi(argv: list[str]) -> int:
 
     if args.engine == "muscriptor" and args.model is None:
         print("muscriptor 需要指定 --model", file=sys.stderr)
+        return 2
+
+    if args.bpm is not None and not 20 <= args.bpm <= 400:
+        print("BPM 必须在 20 到 400 之间", file=sys.stderr)
         return 2
 
     from refm.application.errors import AnalysisError, AudioImportError
@@ -290,6 +300,7 @@ def _run_midi(argv: list[str]) -> int:
             workspace,
             engine=args.engine,
             model=args.model,
+            bpm=args.bpm,
         )
     except (AudioImportError, AnalysisError) as exc:
         print(f"转谱失败: {exc}", file=sys.stderr)

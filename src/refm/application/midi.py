@@ -21,12 +21,15 @@ def transcribe_audio(
     workspace: Path,
     engine: str = "basic-pitch",
     model: str | None = None,
+    bpm: float | None = None,
 ) -> MidiResult:
     """转换MIDI文件并写入工作区"""
     if engine == "muscriptor" and not model:
         raise AnalysisError("muscriptor 需要指定 --model")
     if engine not in {"basic-pitch", "muscriptor"}:
         raise AnalysisError(f"未知引擎: {engine}")
+    if bpm is not None and not 20 <= bpm <= 400:
+        raise AnalysisError("BPM 必须在 20 到 400 之间")
 
     output_dir = workspace / "midi" / song_id
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -38,10 +41,10 @@ def transcribe_audio(
     try:
         if engine == "muscriptor":
             assert model is not None
-            note_count = transcribe_muscriptor(path, temp_path, model)
+            note_count = transcribe_muscriptor(path, temp_path, model, bpm)
             model_name = model_label(model)
         else:
-            note_count = transcribe_basic_pitch(path, temp_path)
+            note_count = transcribe_basic_pitch(path, temp_path, bpm)
             model_name = BASIC_PITCH_MODEL
         os.replace(temp_path, output_path)
     except (BasicPitchError, MuscriptorError) as exc:
