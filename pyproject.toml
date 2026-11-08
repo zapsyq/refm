@@ -12,6 +12,7 @@ dependencies = [
     "demucs>=4.1.0",
     "librosa>=0.11.0",
     "onnxruntime>=1.17",
+    "pretty-midi>=0.2.11",
 ]
 
 [project.optional-dependencies]

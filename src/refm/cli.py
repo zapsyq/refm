@@ -27,6 +27,7 @@ USAGE = """REFM - Reverse Engineering For Music
   python -m refm.cli stems <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
   python -m refm.cli midi <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
       [--engine basic-pitch|muscriptor] [--model PATH] [--bpm N]
+  python -m refm.cli chords <song.mid> [--json] [--workspace DIR]
 
 """
 
@@ -51,9 +52,13 @@ def _configure_utf8() -> None:
             pass
 
 
-def _tool_parser(prog: str, description: str) -> argparse.ArgumentParser:
+def _tool_parser(
+    prog: str,
+    description: str,
+    path_help: str = "音频文件路径",
+) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=prog, description=description)
-    parser.add_argument("path", help="音频文件路径")
+    parser.add_argument("path", help=path_help)
     parser.add_argument(
         "--workspace",
         type=Path,
@@ -327,6 +332,32 @@ def _run_midi(argv: list[str]) -> int:
     return 0
 
 
+def _run_chords(argv: list[str]) -> int:
+    parser = _tool_parser(
+        "refm chords",
+        "把杂乱的 MIDI 量化成和弦长音",
+        path_help="MIDI 文件路径",
+    )
+    args = parser.parse_args(argv)
+
+    from refm.application.chords import analyze_chords
+    from refm.application.errors import AnalysisError
+
+    workspace = _workspace(args)
+
+    try:
+        midi_output = analyze_chords(args.path, workspace)
+    except AnalysisError as exc:
+        print(f"和弦量化失败: {exc}", file=sys.stderr)
+        return 1
+
+    if args.json:
+        print(json.dumps({"midi_path": str(midi_output)}, ensure_ascii=False))
+    else:
+        print(f"和弦 MIDI: {midi_output}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     _configure_utf8()
     args = sys.argv[1:] if argv is None else argv
@@ -356,6 +387,10 @@ def main(argv: list[str] | None = None) -> int:
     # 音频转 MIDI
     if args[0] == "midi":
         return _run_midi(args[1:])
+
+    # 从 MIDI 提取和弦
+    if args[0] == "chords":
+        return _run_chords(args[1:])
 
     print(f"未知命令: {args[0]}", file=sys.stderr)
     print(USAGE, file=sys.stderr)
