@@ -9,6 +9,7 @@ from pathlib import Path
 from refm.domain.chords import ChordEvent, ChordResult
 
 MODEL = "midi-chords"
+UNIT_BEATS = 4
 
 
 class ChordError(Exception):
@@ -31,7 +32,10 @@ def _load_notes(path: Path) -> tuple[list[tuple[float, float, int]], float, floa
     try:
         # 部分转谱工具会把 tempo 事件写在非零轨道, 读取时会触发警告
         with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
+            warnings.filterwarnings(
+                "ignore",
+                message="Tempo, Key or Time signature change events",
+            )
             midi = pretty_midi.PrettyMIDI(str(path))
     except Exception as exc:
         raise ChordError(f"读取 MIDI 失败: {exc}") from exc
@@ -49,6 +53,7 @@ def _load_notes(path: Path) -> tuple[list[tuple[float, float, int]], float, floa
 
     _, tempos = midi.get_tempo_changes()
     tempo = float(tempos[0]) if len(tempos) else 120.0
+    # midi中时间最晚的音符作为结尾
     end = max(note[1] for note in notes)
     return notes, tempo, end
 
@@ -60,8 +65,11 @@ def _window_presence(
     beats: int,
 ) -> tuple[list[float], dict[int, int]]:
     """统计窗口内每个音级出现在多少拍里"""
+    # 定义一个拍长
     slot = (end - start) / beats
+    # 统计每个音级出现的拍索引
     slots = [set() for _ in range(12)]
+    # 记录窗口内每个音级的最低八度
     lowest: dict[int, int] = {}
 
     for note_start, note_end, pitch in notes:
@@ -72,11 +80,14 @@ def _window_presence(
         if pitch_class not in lowest or pitch < lowest[pitch_class]:
             lowest[pitch_class] = pitch
 
+        # 窗口内第一个音符的拍索引
         first = max(0, int((note_start - start) / slot))
-        last = min(beats - 1, int((note_end - start) / slot - 1e-9))
+        # 窗口内最后一个音符的拍索引, ceil 向上取整再减一, 防止音符卡下一拍
+        last = min(beats - 1, math.ceil((note_end - start) / slot) - 1)
         for index in range(first, last + 1):
             slots[pitch_class].add(index)
 
+    # 计算每个音级在拍中的出现占比
     presence = [len(slots[pitch_class]) / beats for pitch_class in range(12)]
     return presence, lowest
 
@@ -93,22 +104,27 @@ def _chord_from_presence(
         if presence[pitch_class] >= threshold
     ]
 
+    # 兜底保留两个音级作为和弦
     if len(kept) < 2:
         ranked = sorted(range(12), key=lambda value: presence[value], reverse=True)
         kept = [pitch_class for pitch_class in ranked[:2] if presence[pitch_class] > 0]
 
+    # 单音符无法组成和弦
     if len(kept) < 2:
         return None
 
+    # 超过六个音级时只取置信度最高的两个音级作为和弦
     if len(kept) > 6:
         kept = sorted(kept, key=lambda value: presence[value], reverse=True)[:6]
         kept.sort()
 
+    # 重新排序
     return sorted(lowest[pitch_class] for pitch_class in kept)
 
 
 def _cosine(left: list[float], right: list[float]) -> float:
     """计算两个音级向量的相似度"""
+    # 计算两个向量的点积和模
     dot = sum(a * b for a, b in zip(left, right))
     left_norm = math.sqrt(sum(a * a for a in left))
     right_norm = math.sqrt(sum(b * b for b in right))
@@ -117,66 +133,21 @@ def _cosine(left: list[float], right: list[float]) -> float:
     return dot / (left_norm * right_norm)
 
 
-def _detect_unit_beats(
-    notes: list[tuple[float, float, int]],
-    bpm: float,
-    end: float,
-    threshold: float,
-) -> int:
-    """判断按一小节还是半小节分析"""
-    bar_beats = 4
-    half_beats = bar_beats // 2
-    beat = 60.0 / bpm
-    bar = beat * bar_beats
-
-    different = 0
-    total = 0
-    start = 0.0
-    while start < end and total < 64:
-        stop = min(start + bar, end)
-        if stop - start < bar * 0.9:
-            break
-
-        middle = start + bar / 2
-        left_presence, left_lowest = _window_presence(
-            notes, start, middle, half_beats
-        )
-        right_presence, right_lowest = _window_presence(
-            notes, middle, stop, half_beats
-        )
-        left = _chord_from_presence(left_presence, left_lowest, threshold)
-        right = _chord_from_presence(right_presence, right_lowest, threshold)
-
-        if left is not None and right is not None:
-            total += 1
-            left_pitches = set(left)
-            right_pitches = set(right)
-            union = left_pitches | right_pitches
-            similarity = (
-                len(left_pitches & right_pitches) / len(union) if union else 1.0
-            )
-            if similarity < 0.6:
-                different += 1
-
-        start = stop
-
-    if total >= 2 and different / total > 0.5:
-        return half_beats
-    return bar_beats
-
-
 def _unit_vectors(
     notes: list[tuple[float, float, int]],
     bpm: float,
     end: float,
     unit_beats: int,
 ) -> tuple[list[list[float]], float, int]:
-    """按分析单元统计音级能量"""
+    """按分析单元统计音级"""
+    # 分析单元长度
     unit = (60.0 / bpm) * unit_beats
+    # 总共要切取多少个单元
     total = max(1, int(math.ceil(end / unit)))
     vectors: list[list[float]] = []
 
     for index in range(total):
+        # 单元开始与结束时间
         start = index * unit
         stop = min(start + unit, end)
         presence, _ = _window_presence(notes, start, stop, unit_beats)
@@ -204,17 +175,20 @@ def _chord_block(
     if not relevant:
         return None
 
+    # 和弦块开始时间
     chord_start = max(start, min(note_start for note_start, _, _ in relevant))
-    # 只保留在块开始附近就出现的音, 避免把后面才进来的音塞到块头
+    # 只保留在和弦块开始时附近出现的音级
     deadline = chord_start + beat
     kept_classes = {
         pitch % 12
         for note_start, _, pitch in relevant
         if note_start <= deadline
     }
+    # 兜底
     if len(kept_classes) < 2:
         kept_classes = pitch_classes
 
+    # 只留下在kept_classes音级中的音符
     kept = [
         (note_start, note_end, pitch)
         for note_start, note_end, pitch in relevant
@@ -229,15 +203,18 @@ def _chord_block(
 
     block_pitches: list[int] = []
     for pitch_class in kept_classes:
+        # 截止时间前的音符
         early = [
             pitch
             for note_start, _, pitch in kept
             if pitch % 12 == pitch_class and note_start <= deadline
         ]
+        # 兜底
         if not early:
             early = [
                 pitch for _, _, pitch in kept if pitch % 12 == pitch_class
             ]
+        # 取最低音级
         block_pitches.append(min(early))
 
     return round(chord_start, 3), round(chord_end, 3), sorted(block_pitches)
@@ -250,9 +227,10 @@ def _analyze_segments(
     threshold: float,
 ) -> list[ChordEvent]:
     """按音级变化切出和弦段, 每段长度由 MIDI 自己决定"""
-    unit_beats = _detect_unit_beats(notes, bpm, end, threshold)
+    unit_beats = UNIT_BEATS
     vectors, unit, total = _unit_vectors(notes, bpm, end, unit_beats)
 
+    # 分界点
     boundaries = [0]
     for index in range(1, total):
         if _cosine(vectors[index - 1], vectors[index]) < 0.9:
@@ -260,6 +238,7 @@ def _analyze_segments(
     boundaries.append(total)
 
     events: list[ChordEvent] = []
+    # 边界配对
     for left, right in zip(boundaries, boundaries[1:]):
         if right <= left:
             continue
@@ -269,6 +248,7 @@ def _analyze_segments(
         if stop <= start:
             continue
 
+        # 和弦块拍数
         beats = max(1, (right - left) * unit_beats)
         presence, lowest = _window_presence(notes, start, stop, beats)
         pitches = _chord_from_presence(presence, lowest, threshold)
