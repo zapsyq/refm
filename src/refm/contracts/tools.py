@@ -1,0 +1,79 @@
+"""MCP 工具的唯一定义"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class ToolEffects:
+    """工具的副作用声明"""
+
+    reads_source_audio: bool = False
+    writes_artifacts: bool = False
+    uses_gpu: bool = False
+    downloads_models: bool = False
+
+
+@dataclass(frozen=True)
+class ToolContract:
+    """一个 MCP 工具的名字、说明和副作用"""
+
+    name: str
+    title: str
+    description: str
+    effects: ToolEffects
+
+
+BPM_TOOL = ToolContract(
+    name="bpm",
+    title="分析 BPM 和拍点",
+    description="分析音频文件的 BPM 和拍点, 返回 BPM、拍数和拍点位置。",
+    effects=ToolEffects(reads_source_audio=True),
+)
+
+KEY_TOOL = ToolContract(
+    name="key",
+    title="分析调性",
+    description="分析音频文件的调性, 返回主音、大小调和置信度。",
+    effects=ToolEffects(reads_source_audio=True),
+)
+
+STEMS_TOOL = ToolContract(
+    name="stems",
+    title="分离四条分轨",
+    description="把音频分离成 vocals、drums、bass、other 四条 WAV, 写入工作区。",
+    effects=ToolEffects(
+        reads_source_audio=True,
+        writes_artifacts=True,
+        uses_gpu=True,
+        downloads_models=True,
+    ),
+)
+
+MIDI_TOOL = ToolContract(
+    name="midi",
+    title="音频转 MIDI",
+    description="把音频转成 MIDI, 写入工作区, 返回 MIDI 路径和音符数。",
+    effects=ToolEffects(
+        reads_source_audio=True,
+        writes_artifacts=True,
+        uses_gpu=True,
+        downloads_models=True,
+    ),
+)
+
+CHORDS_TOOL = ToolContract(
+    name="chords",
+    title="MIDI 量化为和弦长音",
+    description="把杂乱的 MIDI 量化成和弦长音, 输出 chords.mid。",
+    effects=ToolEffects(writes_artifacts=True),
+)
+
+TOOL_CONTRACTS = (
+    BPM_TOOL,
+    KEY_TOOL,
+    STEMS_TOOL,
+    MIDI_TOOL,
+    CHORDS_TOOL,
+)

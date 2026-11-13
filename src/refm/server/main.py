@@ -1,0 +1,149 @@
+"""REFM MCP 服务入口"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Literal
+
+from mcp.server.mcpserver import MCPServer
+
+from refm.application.bpm import estimate_bpm
+from refm.application.chords import analyze_chords
+from refm.application.errors import AnalysisError, AudioImportError
+from refm.application.importing import import_audio
+from refm.application.key import estimate_key
+from refm.application.midi import transcribe_audio
+from refm.application.stems import separate_stems
+from refm.contracts.tools import (
+    BPM_TOOL,
+    CHORDS_TOOL,
+    KEY_TOOL,
+    MIDI_TOOL,
+    STEMS_TOOL,
+)
+
+mcp = MCPServer("refm")
+
+
+def _workspace(value: str | None) -> Path:
+    """解析工作区目录"""
+    if value is not None:
+        return Path(value).expanduser()
+    return Path(os.environ.get("REFM_WORKSPACE", Path.cwd() / ".refm"))
+
+
+def _error(tool: str, exc: Exception) -> RuntimeError:
+    """把业务异常转成 MCP 能返回的错误"""
+    return RuntimeError(f"{tool}: {exc}")
+
+
+@mcp.tool(name=BPM_TOOL.name, title=BPM_TOOL.title, description=BPM_TOOL.description)
+def bpm(
+    path: str,
+    engine: Literal["librosa", "muscriptor"] = "librosa",
+) -> dict:
+    """分析音频的 BPM 和拍点"""
+    try:
+        record = import_audio(path)
+        result = estimate_bpm(record.path, engine=engine)
+    except (AudioImportError, AnalysisError) as exc:
+        raise _error(BPM_TOOL.name, exc) from exc
+
+    return {
+        "song_id": record.song_id,
+        "path": record.path,
+        "bpm": result.bpm,
+        "beat_count": result.beat_count,
+        "beats": result.beats,
+        "model": result.model,
+    }
+
+
+@mcp.tool(name=KEY_TOOL.name, title=KEY_TOOL.title, description=KEY_TOOL.description)
+def key(path: str) -> dict:
+    """分析音频的调性"""
+    try:
+        record = import_audio(path)
+        result = estimate_key(record.path)
+    except (AudioImportError, AnalysisError) as exc:
+        raise _error(KEY_TOOL.name, exc) from exc
+
+    return {
+        "song_id": record.song_id,
+        "path": record.path,
+        "tonic": result.tonic,
+        "mode": result.mode,
+        "confidence": result.confidence,
+        "model": result.model,
+    }
+
+
+@mcp.tool(name=STEMS_TOOL.name, title=STEMS_TOOL.title, description=STEMS_TOOL.description)
+def stems(path: str, workspace: str | None = None) -> dict:
+    """分离音频的四条分轨"""
+    try:
+        record = import_audio(path)
+        result = separate_stems(record.path, record.song_id, _workspace(workspace))
+    except (AudioImportError, AnalysisError) as exc:
+        raise _error(STEMS_TOOL.name, exc) from exc
+
+    return {
+        "song_id": record.song_id,
+        "path": record.path,
+        "model": result.model,
+        "stems": result.stems,
+    }
+
+
+@mcp.tool(name=MIDI_TOOL.name, title=MIDI_TOOL.title, description=MIDI_TOOL.description)
+def midi(
+    path: str,
+    engine: Literal["basic-pitch", "muscriptor"] = "basic-pitch",
+    model: str | None = None,
+    bpm: float | None = None,
+    workspace: str | None = None,
+) -> dict:
+    """把音频转成 MIDI"""
+    try:
+        record = import_audio(path)
+        result = transcribe_audio(
+            record.path,
+            record.song_id,
+            _workspace(workspace),
+            engine=engine,
+            model=model,
+            bpm=bpm,
+        )
+    except (AudioImportError, AnalysisError) as exc:
+        raise _error(MIDI_TOOL.name, exc) from exc
+
+    return {
+        "song_id": record.song_id,
+        "path": record.path,
+        "model": result.model,
+        "midi_path": result.midi_path,
+        "note_count": result.note_count,
+    }
+
+
+@mcp.tool(name=CHORDS_TOOL.name, title=CHORDS_TOOL.title, description=CHORDS_TOOL.description)
+def chords(midi_path: str, workspace: str | None = None) -> dict:
+    """把杂乱的 MIDI 量化成和弦长音"""
+    try:
+        output_path = analyze_chords(midi_path, _workspace(workspace))
+    except AnalysisError as exc:
+        raise _error(CHORDS_TOOL.name, exc) from exc
+
+    return {
+        "midi_path": str(output_path),
+    }
+
+
+def main() -> None:
+    """以 stdio 启动 MCP 服务"""
+    mcp.run()
+
+
+if __name__ == "__main__":
+    main()

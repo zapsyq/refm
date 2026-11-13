@@ -28,6 +28,7 @@ USAGE = """REFM - Reverse Engineering For Music
   python -m refm.cli midi <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
       [--engine basic-pitch|muscriptor] [--model PATH] [--bpm N]
   python -m refm.cli chords <song.mid> [--json] [--workspace DIR]
+  python -m refm.cli mcp
 
 """
 
@@ -335,7 +336,7 @@ def _run_midi(argv: list[str]) -> int:
 def _run_chords(argv: list[str]) -> int:
     parser = _tool_parser(
         "refm chords",
-        "把杂乱的 MIDI 量化成和弦长音",
+        "将 MIDI 量化成和弦长音",
         path_help="MIDI 文件路径",
     )
     args = parser.parse_args(argv)
@@ -355,6 +356,17 @@ def _run_chords(argv: list[str]) -> int:
         print(json.dumps({"midi_path": str(midi_output)}, ensure_ascii=False))
     else:
         print(f"和弦 MIDI: {midi_output}")
+    return 0
+
+
+def _run_mcp(argv: list[str]) -> int:
+    if argv:
+        print("mcp 不接受参数", file=sys.stderr)
+        return 2
+
+    from refm.server.main import main as run_server
+
+    run_server()
     return 0
 
 
@@ -391,6 +403,10 @@ def main(argv: list[str] | None = None) -> int:
     # 从 MIDI 提取和弦
     if args[0] == "chords":
         return _run_chords(args[1:])
+
+    # 以 stdio 启动 MCP 服务
+    if args[0] == "mcp":
+        return _run_mcp(args[1:])
 
     print(f"未知命令: {args[0]}", file=sys.stderr)
     print(USAGE, file=sys.stderr)

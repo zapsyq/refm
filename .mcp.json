@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "refm": {
+      "command": "D:/VSCode/refm/.venv/Scripts/python.exe",
+      "args": ["-m", "refm.server"],
+      "env": {
+        "PYTHONPATH": "D:/VSCode/refm/src",
+        "REFM_WORKSPACE": "D:/VSCode/refm/.refm"
+      }
+    }
+  }
+}
