@@ -128,10 +128,14 @@ def midi(
 
 
 @mcp.tool(name=CHORDS_TOOL.name, title=CHORDS_TOOL.title, description=CHORDS_TOOL.description)
-def chords(midi_path: str, workspace: str | None = None) -> dict:
+def chords(
+    midi_path: str,
+    workspace: str | None = None,
+    bpm: float | None = None,
+) -> dict:
     """把杂乱的 MIDI 量化成和弦长音"""
     try:
-        output_path = analyze_chords(midi_path, _workspace(workspace))
+        output_path = analyze_chords(midi_path, _workspace(workspace), bpm=bpm)
     except AnalysisError as exc:
         raise _error(CHORDS_TOOL.name, exc) from exc
 

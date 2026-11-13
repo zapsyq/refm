@@ -27,7 +27,7 @@ USAGE = """REFM - Reverse Engineering For Music
   python -m refm.cli stems <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
   python -m refm.cli midi <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
       [--engine basic-pitch|muscriptor] [--model PATH] [--bpm N]
-  python -m refm.cli chords <song.mid> [--json] [--workspace DIR]
+  python -m refm.cli chords <song.mid> [--json] [--workspace DIR] [--bpm N]
   python -m refm.cli mcp
 
 """
@@ -339,7 +339,17 @@ def _run_chords(argv: list[str]) -> int:
         "将 MIDI 量化成和弦长音",
         path_help="MIDI 文件路径",
     )
+    parser.add_argument(
+        "--bpm",
+        type=float,
+        default=None,
+        help="MIDI 速度, 默认使用 MIDI 内记录的速度",
+    )
     args = parser.parse_args(argv)
+
+    if args.bpm is not None and not 20 <= args.bpm <= 400:
+        print("BPM 必须在 20 到 400 之间", file=sys.stderr)
+        return 2
 
     from refm.application.chords import analyze_chords
     from refm.application.errors import AnalysisError
@@ -347,7 +357,7 @@ def _run_chords(argv: list[str]) -> int:
     workspace = _workspace(args)
 
     try:
-        midi_output = analyze_chords(args.path, workspace)
+        midi_output = analyze_chords(args.path, workspace, bpm=args.bpm)
     except AnalysisError as exc:
         print(f"和弦量化失败: {exc}", file=sys.stderr)
         return 1
