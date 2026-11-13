@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import warnings
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -23,6 +24,16 @@ SLOT_RATIO = 0.25
 TONE_RATIO = 0.5
 # 相邻块合并所需的最低音级集合相似度
 MERGE_RATIO = 0.5
+
+
+class _Block(NamedTuple):
+    """一个待合并的时间块"""
+
+    start: float
+    stop: float
+    classes: frozenset[int]
+    bass: int | None
+    macro: list[float]
 
 
 class ChordError(Exception):
@@ -106,11 +117,6 @@ def _smooth(matrix: np.ndarray, sigma: float) -> np.ndarray:
     return smoothed
 
 
-def _macro_views(matrix: np.ndarray, beat_frames: float) -> list[np.ndarray]:
-    """生成多尺度平滑后的音高密度视图"""
-    return [_smooth(matrix, scale * beat_frames) for scale in SMOOTH_BEATS]
-
-
 def _cosine(left: list[float], right: list[float]) -> float:
     """计算两个音级向量的相似度"""
     # 计算两个向量的点积和模
@@ -132,7 +138,6 @@ def _window_presence(
     # 定义一个拍长
     slot = (end - start) / beats
     # 统计每个音级出现的拍索引
-    slots = [set() for _ in range(12)]
     # 每个拍槽里音级实际覆盖的时长, 用来过滤一闪而过的音符
     covered = [[0.0] * beats for _ in range(12)]
     # 记录窗口内每个音级的最低八度
@@ -157,13 +162,12 @@ def _window_presence(
             if overlap > 0:
                 covered[pitch_class][index] += overlap
 
-    for pitch_class in range(12):
-        for index in range(beats):
-            if covered[pitch_class][index] >= slot * SLOT_RATIO:
-                slots[pitch_class].add(index)
-
     # 计算每个音级在拍中的出现占比
-    presence = [len(slots[pitch_class]) / beats for pitch_class in range(12)]
+    presence = [
+        sum(1 for value in covered[pitch_class] if value >= slot * SLOT_RATIO)
+        / beats
+        for pitch_class in range(12)
+    ]
     return presence, lowest
 
 
@@ -191,7 +195,6 @@ def _chord_from_presence(
     # 超过六个音级时只取置信度最高的两个音级作为和弦
     if len(kept) > 6:
         kept = sorted(kept, key=lambda value: presence[value], reverse=True)[:6]
-        kept.sort()
 
     # 重新排序
     return sorted(lowest[pitch_class] for pitch_class in kept)
@@ -224,16 +227,16 @@ def _macro_vector(
     if hi <= lo:
         return [0.0] * 12
 
-    result = [0.0] * 12
+    vectors = []
     for view in views:
         block = view[lo:hi].mean(axis=0)
         total = float(block.sum())
-        if total <= 0:
-            continue
-        for index in range(12):
-            result[index] += float(block[index]) / total
+        if total > 0:
+            vectors.append(block / total)
+    if not vectors:
+        return [0.0] * 12
 
-    return [value / len(views) for value in result]
+    return np.mean(vectors, axis=0).tolist()
 
 
 def _can_merge(
@@ -250,9 +253,9 @@ def _can_merge(
     if left_bass != right_bass:
         return False
 
-    union = left | right
-    overlap = len(left & right) / len(union)
-    return left <= right or right <= left or overlap >= MERGE_RATIO
+    if left <= right or right <= left:
+        return True
+    return len(left & right) / len(left | right) >= MERGE_RATIO
 
 
 def _block_pitches(
@@ -262,29 +265,28 @@ def _block_pitches(
     classes: frozenset[int],
 ) -> list[int]:
     """按实际重叠时长给每个音级挑一个音高"""
-    result: list[int] = []
-
-    for pitch_class in classes:
-        overlap: dict[int, float] = {}
-        for note_start, note_end, pitch in notes:
-            if pitch % 12 != pitch_class:
-                continue
-            begin = max(note_start, start)
-            finish = min(note_end, stop)
-            if finish <= begin:
-                continue
-            overlap[pitch] = overlap.get(pitch, 0.0) + (finish - begin)
-
-        if not overlap:
+    overlap: dict[int, dict[int, float]] = {}
+    for note_start, note_end, pitch in notes:
+        pitch_class = pitch % 12
+        if pitch_class not in classes:
             continue
+        begin = max(note_start, start)
+        finish = min(note_end, stop)
+        if finish <= begin:
+            continue
+        values = overlap.setdefault(pitch_class, {})
+        values[pitch] = values.get(pitch, 0.0) + (finish - begin)
 
+    result: list[int] = []
+    for pitch_class in classes:
+        values = overlap.get(pitch_class)
+        if not values:
+            continue
         # 只保留实际重叠接近最长的那几个八度, 再取最低音
-        best = max(overlap.values())
-        candidates = [
-            pitch for pitch, value in overlap.items() if value >= best * 0.5
-        ]
-        result.append(min(candidates))
-
+        best = max(values.values())
+        result.append(
+            min(pitch for pitch, value in values.items() if value >= best * 0.5)
+        )
     return sorted(set(result))
 
 
@@ -296,12 +298,13 @@ def _analyze_segments(
     """按音级集合的变化切出和弦段, 每段长度由 MIDI 自己决定"""
     beat = 60.0 / bpm
     matrix, frame = _density_matrix(notes, bpm, end)
-    views = _macro_views(matrix, 1.0 / FRAME_BEATS)
+    # 多尺度平滑: 从近到远缩小钢琴窗
+    views = [_smooth(matrix, scale / FRAME_BEATS) for scale in SMOOTH_BEATS]
 
     # 先按最细的单元切分
     step = beat * UNIT_BEATS
     total = max(1, int(math.ceil(end / step)))
-    blocks: list[list] = []
+    blocks: list[_Block] = []
     for index in range(total):
         start = index * step
         stop = min(start + step, end)
@@ -309,7 +312,13 @@ def _analyze_segments(
             continue
         classes, bass = _block_state(notes, start, stop, beat)
         blocks.append(
-            [start, stop, classes, bass, _macro_vector(views, frame, start, stop)]
+            _Block(
+                start,
+                stop,
+                classes,
+                bass,
+                _macro_vector(views, frame, start, stop),
+            )
         )
 
     # 贪心合并: 宏观音高分布越接近的相邻块越先合并
@@ -318,9 +327,9 @@ def _analyze_segments(
         best_score = -1.0
         for index in range(len(blocks) - 1):
             left, right = blocks[index], blocks[index + 1]
-            if not _can_merge(left[2], right[2], left[3], right[3]):
+            if not _can_merge(left.classes, right.classes, left.bass, right.bass):
                 continue
-            score = _cosine(left[4], right[4])
+            score = _cosine(left.macro, right.macro)
             if score > best_score:
                 best_score = score
                 best = index
@@ -328,26 +337,22 @@ def _analyze_segments(
             break
 
         left, right = blocks[best], blocks[best + 1]
-        start, stop = left[0], right[1]
+        start, stop = left.start, right.stop
         classes, bass = _block_state(notes, start, stop, beat)
-        blocks[best] = [
-            start,
-            stop,
-            classes,
-            bass,
-            _macro_vector(views, frame, start, stop),
-        ]
+        blocks[best] = _Block(
+            start, stop, classes, bass, _macro_vector(views, frame, start, stop)
+        )
         del blocks[best + 1]
 
     events: list[ChordEvent] = []
-    for start, stop, classes, _, _ in blocks:
-        if not classes:
+    for block in blocks:
+        if not block.classes:
             continue
-        pitches = _block_pitches(notes, start, stop, classes)
+        pitches = _block_pitches(notes, block.start, block.stop, block.classes)
         if not pitches:
             continue
-        start = round(start, 3)
-        stop = round(stop, 3)
+        start = round(block.start, 3)
+        stop = round(block.stop, 3)
         if (
             events
             and events[-1].pitches == pitches
@@ -367,8 +372,6 @@ def _analyze_segments(
 
 def analyze(path: str | Path, bpm: float | None = None) -> ChordResult:
     """从 MIDI 提取和弦长音"""
-    _ensure_available()
-
     midi_path = Path(path).expanduser()
     notes, tempo, end = _load_notes(midi_path)
     actual_bpm = float(bpm) if bpm is not None else tempo
