@@ -70,10 +70,18 @@ CHORDS_TOOL = ToolContract(
     effects=ToolEffects(writes_artifacts=True),
 )
 
+STRUCTURE_TOOL = ToolContract(
+    name="structure",
+    title="歌曲段落分析",
+    description="基于工作区已有的四条分轨, 把歌曲切成 intro/verse/chorus/bridge/outro 段落, 返回每段起止时间和标签。需要先运行 stems。",
+    effects=ToolEffects(reads_source_audio=True),
+)
+
 TOOL_CONTRACTS = (
     BPM_TOOL,
     KEY_TOOL,
     STEMS_TOOL,
     MIDI_TOOL,
     CHORDS_TOOL,
+    STRUCTURE_TOOL,
 )

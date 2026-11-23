@@ -6,8 +6,8 @@ from pathlib import Path
 
 from refm.application.errors import AnalysisError
 from refm.domain.bpm import BpmResult
-from refm.engines.librosa import MODEL as LIBROSA_MODEL
-from refm.engines.librosa import BpmError, estimate_bpm as estimate_bpm_librosa
+from refm.engines.librosa_bpm import MODEL as LIBROSA_MODEL
+from refm.engines.librosa_bpm import BpmError, estimate_bpm as estimate_bpm_librosa
 from refm.engines.muscriptor import BPM_MODEL as MUSCRIPTOR_BPM_MODEL
 from refm.engines.muscriptor import MuscriptorError
 from refm.engines.muscriptor import estimate_bpm as estimate_bpm_muscriptor

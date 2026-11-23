@@ -16,6 +16,7 @@ from refm.domain.key import KeyResult
 from refm.domain.midi import MidiResult
 from refm.domain.song import SongRecord
 from refm.domain.stems import StemResult
+from refm.domain.structure import StructureResult
 
 USAGE = """REFM - Reverse Engineering For Music
 
@@ -28,6 +29,7 @@ USAGE = """REFM - Reverse Engineering For Music
   python -m refm.cli midi <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
       [--engine basic-pitch|muscriptor] [--model PATH] [--bpm N]
   python -m refm.cli chords <song.mid> [--json] [--workspace DIR] [--bpm N]
+  python -m refm.cli structure <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
   python -m refm.cli mcp
 
 """
@@ -139,6 +141,20 @@ def _save_midi_result(
         "note_count": result.note_count,
     }
     return _save_analysis("midi", fields, record, workspace)
+
+
+def _save_structure_result(
+    result: StructureResult,
+    record: SongRecord,
+    workspace: Path,
+) -> Path:
+    """结果写入 <workspace>/analysis/<song_id>-structure.json"""
+    fields = {
+        "model": result.model,
+        "bpm": result.bpm,
+        "sections": [asdict(section) for section in result.sections],
+    }
+    return _save_analysis("structure", fields, record, workspace)
 
 
 def _run_bpm(argv: list[str]) -> int:
@@ -369,6 +385,51 @@ def _run_chords(argv: list[str]) -> int:
     return 0
 
 
+def _run_structure(argv: list[str]) -> int:
+    args = _tool_parser(
+        "refm structure",
+        "分析歌曲的段落结构（需要先分轨）",
+    ).parse_args(argv)
+
+    from refm.application.errors import AnalysisError, AudioImportError
+    from refm.application.importing import import_audio
+    from refm.application.structure import analyze_structure
+
+    workspace = _workspace(args)
+
+    try:
+        record = import_audio(args.path)
+        result = analyze_structure(record.path, record.song_id, workspace)
+    except (AudioImportError, AnalysisError) as exc:
+        print(f"段落分析失败: {exc}", file=sys.stderr)
+        return 1
+
+    result_path = _save_structure_result(result, record, workspace)
+
+    if args.json:
+        payload = {
+            "song_id": record.song_id,
+            "path": record.path,
+            "model": result.model,
+            "bpm": result.bpm,
+            "sections": [asdict(section) for section in result.sections],
+            "result_path": str(result_path),
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"歌曲: {record.path}")
+        print(f"模型: {result.model}")
+        print(f"BPM: {result.bpm:.2f}")
+        print("段落:")
+        for section in result.sections:
+            print(
+                f"  {section.start:7.2f}-{section.end:7.2f}  "
+                f"{section.label}"
+            )
+        print(f"结果: {result_path}")
+    return 0
+
+
 def _run_mcp(argv: list[str]) -> int:
     if argv:
         print("mcp 不接受参数", file=sys.stderr)
@@ -413,6 +474,10 @@ def main(argv: list[str] | None = None) -> int:
     # 从 MIDI 提取和弦
     if args[0] == "chords":
         return _run_chords(args[1:])
+
+    # 分析歌曲段落
+    if args[0] == "structure":
+        return _run_structure(args[1:])
 
     # 以 stdio 启动 MCP 服务
     if args[0] == "mcp":

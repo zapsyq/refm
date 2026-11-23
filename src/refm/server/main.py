@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 import os
 from pathlib import Path
 from typing import Literal
@@ -15,12 +16,14 @@ from refm.application.importing import import_audio
 from refm.application.key import estimate_key
 from refm.application.midi import transcribe_audio
 from refm.application.stems import separate_stems
+from refm.application.structure import analyze_structure
 from refm.contracts.tools import (
     BPM_TOOL,
     CHORDS_TOOL,
     KEY_TOOL,
     MIDI_TOOL,
     STEMS_TOOL,
+    STRUCTURE_TOOL,
 )
 
 mcp = MCPServer("refm")
@@ -141,6 +144,28 @@ def chords(
 
     return {
         "midi_path": str(output_path),
+    }
+
+
+@mcp.tool(
+    name=STRUCTURE_TOOL.name,
+    title=STRUCTURE_TOOL.title,
+    description=STRUCTURE_TOOL.description,
+)
+def structure(path: str, workspace: str | None = None) -> dict:
+    """分析歌曲的段落结构"""
+    try:
+        record = import_audio(path)
+        result = analyze_structure(record.path, record.song_id, _workspace(workspace))
+    except (AudioImportError, AnalysisError) as exc:
+        raise _error(STRUCTURE_TOOL.name, exc) from exc
+
+    return {
+        "song_id": record.song_id,
+        "path": record.path,
+        "model": result.model,
+        "bpm": result.bpm,
+        "sections": [asdict(section) for section in result.sections],
     }
 
 
