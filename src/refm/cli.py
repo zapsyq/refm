@@ -151,7 +151,6 @@ def _save_structure_result(
     """结果写入 <workspace>/analysis/<song_id>-structure.json"""
     fields = {
         "model": result.model,
-        "bpm": result.bpm,
         "sections": [asdict(section) for section in result.sections],
     }
     return _save_analysis("structure", fields, record, workspace)
@@ -411,7 +410,6 @@ def _run_structure(argv: list[str]) -> int:
             "song_id": record.song_id,
             "path": record.path,
             "model": result.model,
-            "bpm": result.bpm,
             "sections": [asdict(section) for section in result.sections],
             "result_path": str(result_path),
         }
@@ -419,7 +417,6 @@ def _run_structure(argv: list[str]) -> int:
     else:
         print(f"歌曲: {record.path}")
         print(f"模型: {result.model}")
-        print(f"BPM: {result.bpm:.2f}")
         print("段落:")
         for section in result.sections:
             print(

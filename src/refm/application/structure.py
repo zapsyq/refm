@@ -25,22 +25,21 @@ def _load_beats(
     workspace: Path,
     song_id: str,
     path: Path,
-) -> tuple[float, list[float]]:
-    """优先复用已保存的 BPM/拍点, 没有就调用 BPM 引擎"""
+) -> list[float]:
+    """优先复用已保存的拍点, 没有就调用 BPM 引擎"""
     result_path = workspace / "analysis" / f"{song_id}-bpm.json"
     if result_path.is_file():
         try:
             payload = json.loads(result_path.read_text(encoding="utf-8"))
-            bpm = float(payload["bpm"])
             beats = [float(value) for value in payload["beats"]]
         except (OSError, ValueError, KeyError, TypeError):
             pass
         else:
-            if bpm > 0 and len(beats) >= 4:
-                return bpm, beats
+            if len(beats) >= 4:
+                return beats
 
     result = estimate_bpm(path)
-    return result.bpm, [float(value) for value in result.beats]
+    return [float(value) for value in result.beats]
 
 
 def analyze_structure(
@@ -57,8 +56,8 @@ def analyze_structure(
     if stems is None:
         raise AnalysisError("未找到完整分轨, 请先运行 refm stems")
 
-    bpm, beats = _load_beats(workspace, song_id, audio_path)
+    beats = _load_beats(workspace, song_id, audio_path)
     try:
-        return analyze_audio(audio_path, bpm, beats, stems)
+        return analyze_audio(audio_path, beats, stems)
     except StructureError as exc:
         raise AnalysisError(str(exc)) from exc

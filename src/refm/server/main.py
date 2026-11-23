@@ -164,7 +164,6 @@ def structure(path: str, workspace: str | None = None) -> dict:
         "song_id": record.song_id,
         "path": record.path,
         "model": result.model,
-        "bpm": result.bpm,
         "sections": [asdict(section) for section in result.sections],
     }
 

@@ -19,5 +19,4 @@ class StructureResult:
     """歌曲段落分析结果"""
 
     model: str
-    bpm: float
     sections: list[Section]

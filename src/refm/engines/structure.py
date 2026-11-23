@@ -10,26 +10,30 @@ from refm.domain.structure import Section, StructureResult
 from refm.engines.pyav import PyAvError, decode_mono
 
 MODEL = "librosa-structure"
+
 # 解码采样率
 SAMPLE_RATE = 22050
-# STFT 参数
+# 采样长度
 N_FFT = 2048
+# 步长
 HOP_LENGTH = 512
-# MFCC 维数
+# MFCC 音色特征维数
 N_MFCC = 20
-# 棋盘核半宽(拍), 多尺度
+# 卷积核观察尺度(例: 前后8拍)
 KERNEL_BEATS = (8, 16, 32)
-# 两个段落边界之间至少隔多少拍
+# 一个段落最少要几拍
 MIN_SECTION_BEATS = 16
-# 峰值门槛: novelty 均值 + 多少倍标准差
+# 段落变化分数曲线阈值控制参数, n倍标准差
 PEAK_SIGMA = 0.5
 # 段落聚类相似度
 CLUSTER_SIMILARITY = 0.5
-# 副歌能量相对最高能量段的比例
+# 能量相对最高能量段的比例, 达到该比例可被认定为副歌
 CHORUS_RATIO = 0.8
-# 和声在相似度里的权重, 剩余权重给音色
+
+# 和声在自相似矩阵中的权重, 剩余权重为音色
 CHROMA_WEIGHT = 0.6
 MFCC_WEIGHT = 1.0 - CHROMA_WEIGHT
+
 # 各分轨在段落变化投票里的权重
 STEM_WEIGHTS = {
     "drums": 0.4,
@@ -39,6 +43,7 @@ STEM_WEIGHTS = {
 }
 # 分轨名称
 STEM_NAMES = tuple(STEM_WEIGHTS)
+
 # 分轨在最终结果里的权重, 剩余权重给全曲
 STEM_WEIGHT = 0.9
 MIX_WEIGHT = 1.0 - STEM_WEIGHT
@@ -70,8 +75,9 @@ def _load_audio(path: Path) -> np.ndarray:
 
 
 def _sync_feature(feature: np.ndarray, edges: np.ndarray) -> np.ndarray:
-    """按拍边界对特征取平均"""
+    """按拍对特征取平均"""
     blocks = [
+        # 取此拍的平均特征
         feature[:, start:stop].mean(axis=1)
         for start, stop in zip(edges[:-1], edges[1:])
         if stop > start
@@ -83,21 +89,25 @@ def _beat_edges(
     audio: np.ndarray,
     beats: list[float],
 ) -> tuple[np.ndarray, np.ndarray]:
-    """拍点边界和时间"""
+    """拍时间与帧换算"""
     if len(beats) < 4:
-        raise StructureError("无法检测到足够的拍点")
+        raise StructureError("未检测到足够的拍点")
 
     librosa = _ensure_available()
+    # 总帧长
     frames = 1 + len(audio) // HOP_LENGTH
+    # 拍时间换算为帧
     beat_frames = librosa.time_to_frames(
         beats,
         sr=SAMPLE_RATE,
         hop_length=HOP_LENGTH,
     )
+    # 补充首尾边界
     edges = np.concatenate(([0], beat_frames, [frames]))
+    # 压缩越界数据, 去除重复帧
     edges = np.unique(np.clip(edges, 0, frames))
     if len(edges) < 2:
-        raise StructureError("无法检测到足够的拍点")
+        raise StructureError("未检测到足够的拍点")
 
     times = librosa.frames_to_time(
         edges[:-1],
@@ -140,27 +150,28 @@ def _beat_rms(audio: np.ndarray, edges: np.ndarray) -> np.ndarray:
 
 
 def _normalize(matrix: np.ndarray) -> np.ndarray:
-    """按行做 L2 归一化"""
+    """对每拍特征做归一化"""
     norms = np.linalg.norm(matrix, axis=1, keepdims=True)
     return matrix / np.maximum(norms, 1e-8)
 
 
 def _standardize(matrix: np.ndarray) -> np.ndarray:
-    """按列做零均值单位方差"""
+    """对每条特征做标准化"""
     mean = matrix.mean(axis=0, keepdims=True)
     std = matrix.std(axis=0, keepdims=True)
     return (matrix - mean) / np.maximum(std, 1e-8)
 
 
 def _similarity(chroma: np.ndarray, mfcc: np.ndarray) -> np.ndarray:
-    """用和声和音色构造自相似矩阵"""
+    """用和声与音色构造自相似矩阵"""
     harmony = _normalize(chroma.T)
     timbre = _normalize(_standardize(mfcc.T))
+    # 矩阵x转置即各拍相似度, 权重相乘相加获得自相似矩阵
     return CHROMA_WEIGHT * (harmony @ harmony.T) + MFCC_WEIGHT * (timbre @ timbre.T)
 
 
 def _checkerboard(half: int) -> np.ndarray:
-    """高斯渐变的棋盘核"""
+    """高斯渐变卷积核"""
     offsets = np.arange(-half, half)
     taper = np.exp(-0.5 * (offsets / (half / 2.0)) ** 2)
     kernel = np.outer(taper, taper)
@@ -197,6 +208,7 @@ def _novelty(ssm: np.ndarray) -> np.ndarray:
 def _merge_short(boundaries: list[int], novelty: np.ndarray) -> list[int]:
     """合并过短的段落"""
     while len(boundaries) > 2:
+        # 边界计算段落长度
         lengths = [
             right - left for left, right in zip(boundaries, boundaries[1:])
         ]
@@ -204,14 +216,17 @@ def _merge_short(boundaries: list[int], novelty: np.ndarray) -> list[int]:
         if lengths[shortest] >= MIN_SECTION_BEATS:
             break
 
-        # 短段两侧的边界里, 删掉 novelty 更低的那个; 首尾边界不动
+        # 创建一个空列表保存待删除边界
         candidates = []
+        # 非第一段, 可以删除
         if shortest > 0:
             candidates.append(shortest)
+        # 非最后一段, 可以删除
         if shortest + 1 < len(boundaries) - 1:
             candidates.append(shortest + 1)
         if not candidates:
             break
+        # 删除置信度低的边界
         remove = min(candidates, key=lambda index: novelty[boundaries[index]])
         del boundaries[remove]
 
@@ -219,10 +234,11 @@ def _merge_short(boundaries: list[int], novelty: np.ndarray) -> list[int]:
 
 
 def _boundaries(novelty: np.ndarray, total: int) -> list[int]:
-    """从 novelty 曲线上取段落边界"""
+    """从 novelty 曲线(段落变化分数曲线)上取段落边界"""
     librosa = _ensure_available()
 
     delta = float(np.mean(novelty) + PEAK_SIGMA * np.std(novelty))
+    # librosa峰值检测工具
     peaks = librosa.util.peak_pick(
         novelty,
         pre_max=4,
@@ -235,9 +251,11 @@ def _boundaries(novelty: np.ndarray, total: int) -> list[int]:
 
     boundaries = [0]
     for peak in peaks:
+        # novelty曲线以拍计算, 直接转int作为索引
         index = int(peak)
         if MIN_SECTION_BEATS <= index <= total - MIN_SECTION_BEATS:
             boundaries.append(index)
+    # 最后加上总拍数作为结尾
     boundaries.append(total)
 
     return _merge_short(boundaries, novelty)
@@ -300,7 +318,8 @@ def _combined_ssm(
 
 
 def _section_similarity(ssm: np.ndarray, boundaries: list[int]) -> np.ndarray:
-    """段落之间在加权 SSM 上的平均相似度"""
+    """从拍自相似度矩阵中计算段落的自相似度矩阵"""
+    # 段落数
     count = len(boundaries) - 1
     similarity = np.zeros((count, count))
 
@@ -318,7 +337,7 @@ def _section_similarity(ssm: np.ndarray, boundaries: list[int]) -> np.ndarray:
 
 
 def _group_sections(similarity: np.ndarray) -> list[int]:
-    """把相似段落聚成 A/B/C"""
+    """把相似段落聚成同一组"""
     groups: list[list[int]] = []
     labels: list[int] = []
 
@@ -395,14 +414,10 @@ def _section_labels(groups: list[int], energies: np.ndarray) -> list[str]:
 
 def analyze(
     path: str | Path,
-    bpm: float,
     beats: list[float],
     stems: dict[str, Path],
 ) -> StructureResult:
     """分析歌曲的段落结构"""
-    if bpm <= 0:
-        raise StructureError("BPM 无效")
-
     audio = _load_audio(Path(path).expanduser())
     edges, times = _beat_edges(audio, beats)
     mix_chroma, mix_mfcc = _beat_features(audio, edges)
@@ -438,6 +453,5 @@ def analyze(
 
     return StructureResult(
         model=MODEL,
-        bpm=round(bpm, 2),
         sections=sections,
     )
