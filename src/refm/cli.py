@@ -195,7 +195,7 @@ def _run_bpm(argv: list[str]) -> int:
         print(f"模型: {result.model}")
         if args.stem:
             print(f"BPM 来源: {args.stem}")
-        print(f"BPM: {result.bpm:.2f}")
+        print(f"BPM: {result.bpm}")
         print(f"拍点: {result.beat_count}")
         print(f"结果: {result_path}")
     return 0

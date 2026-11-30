@@ -7,74 +7,92 @@ metadata:
 
 # REFM
 
-当任务依赖本地歌曲的音频时，使用 REFM 分析分轨、BPM 和拍点、段落布局、段落音频、MIDI 或和弦。如果用户只关心某一段（副歌、高潮、verse），先切出该段，再分析切出的音频。整曲 MIDI 与段落 MIDI 分开处理；仅当用户要求整首歌时使用整曲结果。
+当任务依赖本地歌曲的音频时，使用 REFM 分析分轨、BPM 和拍点、段落布局、段落音频、MIDI 或和弦。整曲 MIDI 与段落 MIDI 分开处理；只有用户要求整首歌时才使用整曲结果。
 
-## 先确定流程
+## 流程选择
 
-根据请求选择最小必要流程，只执行完成请求所需的步骤。
+根据请求选择最小必要流程，只执行完成请求所需的工具。
 
-- 仅需分轨：调用 `stems(path)`。
-- 仅需 BPM 和拍点：调用 `bpm(path, engine="librosa", stem=None)`；如果指定 `stem="drums"`，需要先生成分轨。
-- 需要段落布局：依次调用 `stems`、`bpm(stem="drums")`、`structure`。
-- 需要段落音频：在段落布局之后调用 `split(path, label, stem=None)`。
-- 需要段落 MIDI 或和弦：在段落音频之后调用 `midi(section_wav, ...)`，再调用 `chords(midi_path)`。
-- 需要整曲 MIDI 或和弦：调用 `midi(path, bpm=...)`，再调用 `chords(midi_path)`；无需调用 structure 或 split。
+| 请求 | 流程 |
+|---|---|
+| 分轨 | `stems(path)` |
+| BPM 和拍点 | `bpm(path, engine="librosa", stem=None)` |
+| 段落布局 | `stems` → `bpm(stem="drums")` → `structure` |
+| 段落音频 | 段落布局 → `split(path, label, stem=None)` |
+| 段落 MIDI 或和弦 | 段落音频 → `midi(section_wav, ...)` → `chords(midi_path)` |
+| 整曲 MIDI 或和弦 | `midi(path, bpm=...)` → `chords(midi_path)` |
 
-路径规则：`stems`、`bpm`、`structure`、`split` 接收原歌曲路径；`midi` 在段落流程中接收切出的段 WAV，在整曲流程中接收原歌曲；`chords` 接收 MIDI 路径。
+- `bpm` 指定 `stem="drums"` 时，需要先生成分轨。
+- 路径：`stems`、`bpm`、`structure`、`split` 接收原歌曲路径；`midi` 在段落流程中接收切出的段 WAV，在整曲流程中接收原歌曲；`chords` 接收 MIDI 路径。
+- RMS、chroma、和弦命名或调性分析不属于 REFM 流程，除非用户明确要求。
 
 ## 前置条件
 
 - `structure` 需要已保存的 BPM 结果和全部四条分轨。
-- `split` 需要已保存的 structure 结果；指定 `stem` 时，需要对应的分轨已经生成。
-- `bpm` 指定 stem 时，需要对应的分轨已经生成。
-- 如果工具报告缺少结果，说明依赖的工具还没有运行。此时应运行依赖的工具；只接受对应工具的输出，歌曲 ID 保持不变。
+- `split` 需要已保存的 structure 结果；指定 `stem` 时，需要对应的分轨。
+- `bpm` 指定 `stem` 时，需要对应的分轨。
+- 工具报告缺少结果时，先运行依赖的工具；结果必须来自对应工具，歌曲 ID 保持不变。
 
-## 段落分析流程
+## 执行步骤
 
-1. 调用 `stems(path)` 生成四条分轨。
-2. 调用 `bpm(path, engine="librosa", stem="drums")`，并保留返回的 `bpm`。
-3. 调用 `structure(path)`，查看 `sections[].label`。
-4. 调用 `split(path, label=<label>, stem="other")`，并保留 `sections[].path`。
-5. 调用 `midi(section_path, engine="muscriptor", model="medium", bpm=<bpm>)`。
-6. 调用 `chords(midi_path)` 量化和弦。
+1. `stems(path)` 生成四条分轨。
+2. `bpm(path, engine="librosa", stem="drums")`，保留返回的 `bpm`。
+3. `structure(path)`，查看 `sections[].label`。
+4. `split(path, label=<label>, stem="other")`，保留 `sections[].path`。
+5. `midi(section_path, engine="muscriptor", model="medium", bpm=<bpm>)`；不可用时按“模型策略”处理。
+6. `chords(midi_path)` 量化和弦。
 
-高潮、副歌或 drop 通常对应 `chorus` 标签；如果 `structure` 返回的标签不同，以实际返回的标签为准。如果有多段匹配，先全部切出，向用户列出名称和时间，再选择其中一段转 MIDI；仅在用户明确要求时转换全部段落。
+高潮、副歌或 drop 通常对应 `chorus`；如果 `structure` 返回的标签不同，以实际标签为准。
 
-## 模型选择
+多段匹配时，先全部切出并列出名称和时间，由用户确认目标段后再转 MIDI；用户确认前不进行 MIDI 转换。
 
-- 段落流程默认先尝试 MuScriptor 的 `medium` 模型；`midi` 工具本身的默认引擎仍是 Basic Pitch。
-- 如果 MuScriptor 无法运行（可选依赖缺失、模型未安装或下载失败、显存不足），重新调用 `midi` 并使用 Basic Pitch，同时在结果中说明回退原因；避免重复调用。
-- 如果 MuScriptor 报的是输入或参数错误，如实报告；回退不能替代错误报告。
-- 如果用户说明用于商用、需要商业安全，或明确不要非商业模型，直接使用 Basic Pitch；即使用户指定了 MuScriptor，也不得用于商业交付。
-- 如果用户明确指定模型，且用途为非商业，按用户要求执行。
-- MuScriptor 的权重采用 CC BY-NC 4.0，仅限非商业用途；Basic Pitch 采用 Apache-2.0。安装可选依赖视为接受相应许可。结果中记录实际使用的模型。
-- 分轨使用 Demucs，权重许可需另行确认；`key` 使用 S-KEY，权重仅限非商业研究。商用前确认这些许可证。
+## 模型策略
 
-## 恢复方式
+- MIDI 使用 MuScriptor 的 `medium` 模型；`midi` 工具本身的默认引擎是 Basic Pitch。
+- `medium` 权重在 HuggingFace 上是 gated 的：使用前需接受模型许可，并完成 `hf auth login` 或设置 `HF_TOKEN`；已有本地 `.safetensors` 时，直接将路径传给 `model`。
+- `medium` 权重缺失或无法加载时，停止 MIDI 步骤，报告真实原因，并询问用户选择：
+  - 提供本地权重路径；
+  - 完成 HF 登录/许可后重试；
+  - 改用 Basic Pitch。
+  回退必须由用户确认。
+- MuScriptor 报输入或参数错误时，如实报告，不切换模型。
+- 用户说明商用、商业安全，或明确不要非商业模型时，使用 Basic Pitch；不得将 MuScriptor 输出用于商业交付。
+- MuScriptor 权重为 CC BY-NC 4.0，仅限非商业用途；Basic Pitch 为 Apache-2.0。安装可选依赖视为接受相应许可。结果中记录实际使用的模型。
+- 分轨使用 Demucs，权重许可需另行确认；用户要求调性时，`key` 使用 S-KEY，权重仅限非商业研究。
 
-- 缺少 BPM 时，先调用 `bpm(path, stem="drums")`。
-- 缺少分轨时，先调用 `stems(path)`。
-- 缺少结构结果时，先调用 `structure(path)`。
-- 标签未知时，使用 `structure` 返回的实际标签。
-- 缺少 MuScriptor 时，改用 Basic Pitch，或告知用户需要安装可选依赖。
-- 未检测到和弦时，说明该段没有可用的和弦内容；仅在用户同意时切换段落重试。
+## 失败处理
 
-## 输出与限制
+- 缺少 BPM 结果：调用 `bpm(path, stem="drums")`。
+- 缺少分轨：调用 `stems(path)`。
+- 缺少结构结果：调用 `structure(path)`。
+- 标签未知：使用 `structure` 返回的实际标签。
+- `medium` 权重缺失或不可用：按“模型策略”停止并询问。
+- 未检测到和弦：说明该段没有可用的和弦内容；仅在用户同意时切换段落重试。
+- 其他工具错误：如实报告，不自行构造结果。
 
-- 分轨输出到 `<workspace>/stems/<song_id>/`。
-- BPM 输出到 `<workspace>/analysis/<song_id>-bpm.json`。
-- 结构输出到 `<workspace>/analysis/<song_id>-structure.json`。
-- 段落切分输出到 `<workspace>/sections/<song_id>/<label>/<stem>/`。
-- MIDI 输出到 `<workspace>/midi/<section_song_id>/<name>.mid`。
-- 和弦输出到 `<workspace>/midi/<section_song_id>/chords.mid`。
-- 段落切分为 WAV 24-bit，保留原始采样率和声道。
+## 输出
+
+| 内容 | 路径 |
+|---|---|
+| 分轨 | `<workspace>/stems/<song_id>/` |
+| BPM | `<workspace>/analysis/<song_id>-bpm.json` |
+| 结构 | `<workspace>/analysis/<song_id>-structure.json` |
+| 段落切分 | `<workspace>/sections/<song_id>/<label>/<stem>/` |
+| MIDI | `<workspace>/midi/<section_song_id>/<name>.mid` |
+| 和弦 | `<workspace>/midi/<section_song_id>/chords.mid` |
+
+段落切分为 WAV 24-bit，保留原始采样率和声道。
+
+## 限制
+
 - 段落标签是推断结果。
 - BPM 可能被估成半速或倍速。
 - `other` 轨可能缺少部分乐器，因此和弦可能不完整。
-- `chords` 只输出 MIDI，不输出和弦名称。
-- 在结果中报告实际使用的模型、段落时间和产物路径。
-- 单个段落的结果只覆盖该段，不代表和弦名称或整曲结果。
+- `chords` 只输出 MIDI；和弦名称需要单独的命名步骤，不能由本流程推断。
+- 单个段落的结果只覆盖该段，不代表整曲结果。
 
 ## 结束
 
-返回产物路径、标签、时间、实际模型和回退情况。如果用户仅需切分，在 `split` 之后停止。整曲分析不经过 `split`。
+返回产物路径、标签、时间、实际模型和回退情况；如果因 `medium` 权重暂停，返回原因和待确认选项。
+
+用户仅需切分时，在 `split` 之后停止；整曲分析不经过 `split`。

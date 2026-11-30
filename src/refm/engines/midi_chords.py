@@ -433,7 +433,7 @@ def analyze(path: str | Path, bpm: float | None = None) -> ChordResult:
     if not events:
         raise ChordError("未检测到和弦")
 
-    return ChordResult(model=MODEL, bpm=round(actual_bpm, 2), chords=events)
+    return ChordResult(model=MODEL, bpm=round(actual_bpm), chords=events)
 
 
 def write_chords_midi(result: ChordResult, output_path: str | Path) -> None:

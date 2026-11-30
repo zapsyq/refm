@@ -19,5 +19,5 @@ class ChordResult:
     """和弦 MIDI 结果"""
 
     model: str
-    bpm: float
+    bpm: int
     chords: list[ChordEvent]

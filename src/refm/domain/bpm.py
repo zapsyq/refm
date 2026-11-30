@@ -10,6 +10,6 @@ class BpmResult:
     """BPM、拍点结果"""
 
     model: str
-    bpm: float
+    bpm: int
     beat_count: int
     beats: list[float]

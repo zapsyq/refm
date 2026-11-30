@@ -27,7 +27,7 @@ def _ensure_available():
 def estimate_bpm(
     path: str | Path,
     sample_rate: int = 22050,
-) -> tuple[float, list[float]]:
+) -> tuple[int, list[float]]:
     """估计 BPM 和拍点"""
     librosa = _ensure_available()
 
@@ -53,4 +53,4 @@ def estimate_bpm(
     # 原曲拍点应为裁剪后音频的拍点加补偿量
     beats = [float(beat) + trim_offset_sec for beat in beats]
 
-    return round(bpm, 2), [round(float(beat), 3) for beat in beats]
+    return round(bpm), [round(float(beat), 3) for beat in beats]

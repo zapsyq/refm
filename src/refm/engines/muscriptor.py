@@ -146,7 +146,7 @@ def transcribe(
     return _count_notes(output_path)
 
 
-def estimate_bpm(path: str | Path) -> tuple[float, list[float]]:
+def estimate_bpm(path: str | Path) -> tuple[int, list[float]]:
     """用 MuScriptor 的节拍检测估计 BPM"""
     _ensure_available()
 
@@ -174,7 +174,7 @@ def estimate_bpm(path: str | Path) -> tuple[float, list[float]]:
     except Exception as exc:
         raise MuscriptorError(f"节拍检测失败: {exc}") from exc
 
-    return round(float(grid.bpm), 2), [round(float(beat), 3) for beat in grid.beats]
+    return round(float(grid.bpm)), [round(float(beat), 3) for beat in grid.beats]
 
 
 def _count_notes(path: Path) -> int:
