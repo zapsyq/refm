@@ -102,19 +102,30 @@ def _beat_edges(
         sr=SAMPLE_RATE,
         hop_length=HOP_LENGTH,
     )
-    # 补充首尾边界
-    edges = np.concatenate(([0], beat_frames, [frames]))
-    # 压缩越界数据, 去除重复帧
-    edges = np.unique(np.clip(edges, 0, frames))
+
+    # 每一拍从第几帧开始
+    edges = [0]
+    # 每一拍从第几秒开始
+    times = [0.0]
+    for beat, frame in zip(beats, beat_frames):
+        # 防止帧数越界
+        index = int(min(max(int(frame), 0), frames))
+        if index > edges[-1]:
+            edges.append(index)
+            times.append(float(beat))
+
+    # 补结尾
+    duration = len(audio) / SAMPLE_RATE
+    if frames > edges[-1]:
+        edges.append(frames)
+        times.append(duration)
+    else:
+        times[-1] = duration
+
     if len(edges) < 2:
         raise StructureError("未检测到足够的拍点")
 
-    times = librosa.frames_to_time(
-        edges[:-1],
-        sr=SAMPLE_RATE,
-        hop_length=HOP_LENGTH,
-    )
-    return edges, times
+    return np.asarray(edges, dtype=int), np.asarray(times, dtype=float)
 
 
 def _beat_features(
@@ -423,12 +434,11 @@ def analyze(
     mix_chroma, mix_mfcc = _beat_features(audio, edges)
     mix_rms = _beat_rms(audio, edges)
     mix_ssm = _similarity(mix_chroma, mix_mfcc)
-    duration = len(audio) / SAMPLE_RATE
 
     ssms = _stem_ssms(stems, edges, len(audio))
 
     novelty = _combined_novelty(mix_ssm, ssms)
-    boundaries = _boundaries(novelty, len(times))
+    boundaries = _boundaries(novelty, len(times) - 1)
 
     ssm = _combined_ssm(mix_ssm, ssms)
     similarity = _section_similarity(ssm, boundaries)
@@ -441,12 +451,10 @@ def analyze(
 
     sections = []
     for index, (left, right) in enumerate(zip(boundaries[:-1], boundaries[1:])):
-        start = float(times[left]) if left < len(times) else duration
-        stop = float(times[right]) if right < len(times) else duration
         sections.append(
             Section(
-                start=round(start, 3),
-                end=round(stop, 3),
+                start=round(float(times[left]), 3),
+                end=round(float(times[right]), 3),
                 label=labels[index],
             )
         )

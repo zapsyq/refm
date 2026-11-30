@@ -130,8 +130,12 @@ class AudioDecodeError(PyAvError):
     """音频解码失败"""
 
 
-def decode_mono(path: str | Path, sample_rate: int = 22050) -> np.ndarray:
-    """用 PyAV 把音频解码成单声道 float32, 并重采样到指定采样率"""
+def _decode(
+    path: str | Path,
+    layout: str | None = None,
+    rate: int | None = None,
+) -> tuple[np.ndarray, int]:
+    """用 PyAV 解码成 float32, 返回 (声道, 采样) 和采样率"""
     audio_path = Path(path).expanduser()
 
     av = _ensure_available()
@@ -142,7 +146,19 @@ def decode_mono(path: str | Path, sample_rate: int = 22050) -> np.ndarray:
             if stream is None:
                 raise AudioDecodeError("文件中无音频流")
 
-            resampler = av.AudioResampler(format="fltp", layout="mono", rate=sample_rate)
+            sample_rate = int(stream.codec_context.sample_rate or 0)
+            if sample_rate <= 0:
+                raise AudioDecodeError("音频采样率无效")
+            if rate is None:
+                rate = sample_rate
+            if layout is None:
+                native = stream.codec_context.layout
+                layout = native.name if native is not None else None
+                if not layout:
+                    channels = getattr(stream.codec_context, "channels", 0) or 0
+                    layout = "mono" if channels == 1 else "stereo"
+
+            resampler = av.AudioResampler(format="fltp", layout=layout, rate=rate)
             chunks = []
             for frame in container.decode(audio=0):
                 for output in resampler.resample(frame):
@@ -159,6 +175,18 @@ def decode_mono(path: str | Path, sample_rate: int = 22050) -> np.ndarray:
 
     # 0是声道, 1是时间, 按时间顺序排序数据块
     data = np.concatenate(chunks, axis=1)
+    return np.asarray(data, dtype=np.float32), rate
+
+
+def decode_mono(path: str | Path, sample_rate: int = 22050) -> np.ndarray:
+    """用 PyAV 把音频解码成单声道 float32, 并重采样到指定采样率"""
+    data, _ = _decode(path, layout="mono", rate=sample_rate)
     # 如果是多声道音频，只取第一声道
     mono = data[0] if data.ndim == 2 else data
     return np.asarray(mono, dtype=np.float32)
+
+
+def decode_audio(path: str | Path) -> tuple[np.ndarray, int]:
+    """用 PyAV 解码成原始采样率、原始声道的 float32, 返回 (采样, 声道)"""
+    data, sample_rate = _decode(path)
+    return np.asarray(data.T, dtype=np.float32), sample_rate

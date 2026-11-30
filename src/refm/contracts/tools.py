@@ -73,8 +73,15 @@ CHORDS_TOOL = ToolContract(
 STRUCTURE_TOOL = ToolContract(
     name="structure",
     title="歌曲段落分析",
-    description="基于工作区已有的四条分轨, 把歌曲切成 intro/verse/chorus/bridge/outro 段落, 返回每段起止时间和标签。需要先运行 stems。",
+    description="基于工作区已有的 BPM 和四条分轨, 把歌曲切成 intro/verse/chorus/bridge/outro 段落, 返回每段起止时间和标签。需要先运行 bpm 和 stems。",
     effects=ToolEffects(reads_source_audio=True),
+)
+
+SPLIT_TOOL = ToolContract(
+    name="split",
+    title="按段落标签切分音频",
+    description="按 structure 结果的标签切出音频段, 输出 WAV 24-bit 和 manifest。需要先运行 structure。",
+    effects=ToolEffects(reads_source_audio=True, writes_artifacts=True),
 )
 
 TOOL_CONTRACTS = (
@@ -84,4 +91,5 @@ TOOL_CONTRACTS = (
     MIDI_TOOL,
     CHORDS_TOOL,
     STRUCTURE_TOOL,
+    SPLIT_TOOL,
 )

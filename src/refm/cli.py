@@ -30,6 +30,8 @@ USAGE = """REFM - Reverse Engineering For Music
       [--engine basic-pitch|muscriptor] [--model PATH] [--bpm N]
   python -m refm.cli chords <song.mid> [--json] [--workspace DIR] [--bpm N]
   python -m refm.cli structure <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
+  python -m refm.cli split <song.wav|song.mp3|song.m4a|song.flac> --label LABEL [--json]
+      [--workspace DIR]
   python -m refm.cli mcp
 
 """
@@ -387,7 +389,7 @@ def _run_chords(argv: list[str]) -> int:
 def _run_structure(argv: list[str]) -> int:
     args = _tool_parser(
         "refm structure",
-        "分析歌曲的段落结构（需要先分轨）",
+        "分析歌曲的段落结构 (需要先保存 BPM 和分轨)",
     ).parse_args(argv)
 
     from refm.application.errors import AnalysisError, AudioImportError
@@ -424,6 +426,47 @@ def _run_structure(argv: list[str]) -> int:
                 f"{section.label}"
             )
         print(f"结果: {result_path}")
+    return 0
+
+
+def _run_split(argv: list[str]) -> int:
+    parser = _tool_parser("refm split", "按段落标签切分音频")
+    parser.add_argument(
+        "--label",
+        required=True,
+        help="要切分的段落标签, 如 chorus",
+    )
+    args = parser.parse_args(argv)
+
+    from refm.application.errors import AnalysisError, AudioImportError
+    from refm.application.importing import import_audio
+    from refm.application.split import split_sections
+
+    workspace = _workspace(args)
+    try:
+        record = import_audio(args.path)
+        result = split_sections(record.path, record.song_id, workspace, args.label)
+    except (AudioImportError, AnalysisError) as exc:
+        print(f"切分失败: {exc}", file=sys.stderr)
+        return 1
+
+    if args.json:
+        payload = {
+            "song_id": record.song_id,
+            "path": record.path,
+            "model": result.model,
+            "label": result.label,
+            "manifest_path": result.manifest_path,
+            "sections": [asdict(cut) for cut in result.sections],
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"歌曲: {record.path}")
+        print(f"标签: {result.label}")
+        print("切分:")
+        for cut in result.sections:
+            print(f"  {cut.start:7.2f}-{cut.end:7.2f}  {cut.name}  {cut.path}")
+        print(f"清单: {result.manifest_path}")
     return 0
 
 
@@ -475,6 +518,10 @@ def main(argv: list[str] | None = None) -> int:
     # 分析歌曲段落
     if args[0] == "structure":
         return _run_structure(args[1:])
+
+    # 按段落标签切分音频
+    if args[0] == "split":
+        return _run_split(args[1:])
 
     # 以 stdio 启动 MCP 服务
     if args[0] == "mcp":
