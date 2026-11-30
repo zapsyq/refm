@@ -78,6 +78,7 @@ def split(
     sections: list[Section],
     label: str,
     output_root: Path,
+    stem: str | None = None,
 ) -> SplitResult:
     """按段落标签切出音频"""
     if not label:
@@ -103,7 +104,9 @@ def split(
     # 计算切点时间
     times, samples = _cut_plan(boundaries, sample_rate, total)
 
-    output_dir = (output_root / label).resolve()
+    output_dir = (output_root / label / stem).resolve() if stem else (
+        output_root / label
+    ).resolve()
     names = [f"{label}_{number}" for number in range(1, len(matches) + 1)]
     paths = [output_dir / f"{name}.wav" for name in names]
     segments = [

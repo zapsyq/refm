@@ -9,6 +9,7 @@ from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 
+from refm.application.analysis import save_analysis
 from refm.application.bpm import estimate_bpm
 from refm.application.chords import analyze_chords
 from refm.application.errors import AnalysisError, AudioImportError
@@ -47,13 +48,33 @@ def _error(tool: str, exc: Exception) -> RuntimeError:
 def bpm(
     path: str,
     engine: Literal["librosa", "muscriptor"] = "librosa",
+    stem: str | None = None,
+    workspace: str | None = None,
 ) -> dict:
     """分析音频的 BPM 和拍点"""
+    workspace_path = _workspace(workspace)
     try:
         record = import_audio(path)
-        result = estimate_bpm(record.path, engine=engine)
+        result = estimate_bpm(
+            record.path,
+            engine=engine,
+            workspace=workspace_path,
+            song_id=record.song_id,
+            stem=stem,
+        )
     except (AudioImportError, AnalysisError) as exc:
         raise _error(BPM_TOOL.name, exc) from exc
+
+    fields = {
+        "model": result.model,
+        "bpm": result.bpm,
+        "beat_count": result.beat_count,
+        "beats": result.beats,
+        "sample_rate": 22050,
+    }
+    if stem:
+        fields["stem"] = stem
+    result_path = save_analysis("bpm", fields, record, workspace_path)
 
     return {
         "song_id": record.song_id,
@@ -62,6 +83,8 @@ def bpm(
         "beat_count": result.beat_count,
         "beats": result.beats,
         "model": result.model,
+        "stem": stem,
+        "result_path": str(result_path),
     }
 
 
@@ -156,17 +179,25 @@ def chords(
 )
 def structure(path: str, workspace: str | None = None) -> dict:
     """分析歌曲的段落结构"""
+    workspace_path = _workspace(workspace)
     try:
         record = import_audio(path)
-        result = analyze_structure(record.path, record.song_id, _workspace(workspace))
+        result = analyze_structure(record.path, record.song_id, workspace_path)
     except (AudioImportError, AnalysisError) as exc:
         raise _error(STRUCTURE_TOOL.name, exc) from exc
+
+    fields = {
+        "model": result.model,
+        "sections": [asdict(section) for section in result.sections],
+    }
+    result_path = save_analysis("structure", fields, record, workspace_path)
 
     return {
         "song_id": record.song_id,
         "path": record.path,
         "model": result.model,
         "sections": [asdict(section) for section in result.sections],
+        "result_path": str(result_path),
     }
 
 
@@ -175,7 +206,12 @@ def structure(path: str, workspace: str | None = None) -> dict:
     title=SPLIT_TOOL.title,
     description=SPLIT_TOOL.description,
 )
-def split(path: str, label: str, workspace: str | None = None) -> dict:
+def split(
+    path: str,
+    label: str,
+    stem: str | None = None,
+    workspace: str | None = None,
+) -> dict:
     """按段落标签切分音频"""
     try:
         record = import_audio(path)
@@ -184,6 +220,7 @@ def split(path: str, label: str, workspace: str | None = None) -> dict:
             record.song_id,
             _workspace(workspace),
             label,
+            stem=stem,
         )
     except (AudioImportError, AnalysisError) as exc:
         raise _error(SPLIT_TOOL.name, exc) from exc
@@ -193,6 +230,7 @@ def split(path: str, label: str, workspace: str | None = None) -> dict:
         "path": record.path,
         "model": result.model,
         "label": result.label,
+        "stem": stem,
         "manifest_path": result.manifest_path,
         "sections": [asdict(cut) for cut in result.sections],
     }

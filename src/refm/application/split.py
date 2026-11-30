@@ -64,16 +64,24 @@ def split_sections(
     song_id: str,
     workspace: Path,
     label: str,
+    stem: str | None = None,
 ) -> SplitResult:
     """按段落标签切出音频"""
     sections, structure_model, sha256 = _load_structure(workspace, song_id)
 
+    source_path = Path(path).expanduser()
+    if stem is not None:
+        source_path = workspace / "stems" / song_id / f"{stem}.wav"
+        if not source_path.is_file():
+            raise AnalysisError(f"未找到分轨: {stem}")
+
     try:
         result = split_audio(
-            path,
+            source_path,
             sections,
             label,
             workspace / "sections" / song_id,
+            stem=stem,
         )
     except SplitError as exc:
         raise AnalysisError(str(exc)) from exc
@@ -81,9 +89,11 @@ def split_sections(
     manifest = {
         "song_id": song_id,
         "path": str(Path(path).expanduser().resolve()),
+        "source_path": str(source_path.resolve()),
         "sha256": sha256,
         "model": result.model,
         "label": result.label,
+        "stem": stem,
         "structure_model": structure_model,
         "sections": [asdict(cut) for cut in result.sections],
     }

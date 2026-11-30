@@ -17,17 +17,28 @@ def estimate_bpm(
     path: str | Path,
     sample_rate: int = 22050,
     engine: str = "librosa",
+    workspace: Path | None = None,
+    song_id: str | None = None,
+    stem: str | None = None,
 ) -> BpmResult:
     """估计 BPM 和拍点"""
     if engine not in {"librosa", "muscriptor"}:
         raise AnalysisError(f"未知引擎: {engine}")
 
+    audio_path = Path(path).expanduser()
+    if stem is not None:
+        if workspace is None or song_id is None:
+            raise AnalysisError("指定 stem 时必须提供 workspace 和 song_id")
+        audio_path = workspace / "stems" / song_id / f"{stem}.wav"
+        if not audio_path.is_file():
+            raise AnalysisError(f"未找到分轨: {stem}")
+
     try:
         if engine == "muscriptor":
-            bpm, beats = estimate_bpm_muscriptor(path)
+            bpm, beats = estimate_bpm_muscriptor(audio_path)
             model_name = MUSCRIPTOR_BPM_MODEL
         else:
-            bpm, beats = estimate_bpm_librosa(path, sample_rate)
+            bpm, beats = estimate_bpm_librosa(audio_path, sample_rate)
             model_name = LIBROSA_MODEL
     except (BpmError, MuscriptorError) as exc:
         raise AnalysisError(str(exc)) from exc

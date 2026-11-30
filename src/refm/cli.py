@@ -11,6 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from refm import __version__
+from refm.application.analysis import save_analysis
 from refm.domain.bpm import BpmResult
 from refm.domain.key import KeyResult
 from refm.domain.midi import MidiResult
@@ -81,29 +82,6 @@ def _workspace(args: argparse.Namespace) -> Path:
     return Path.cwd() / ".refm"
 
 
-def _save_analysis(
-    kind: str,
-    fields: dict,
-    record: SongRecord,
-    workspace: Path,
-) -> Path:
-    """把分析结果写入工作区"""
-    analysis_dir = workspace / "analysis"
-    analysis_dir.mkdir(parents=True, exist_ok=True)
-    output_path = analysis_dir / f"{record.song_id}-{kind}.json"
-    payload = {
-        "song_id": record.song_id,
-        "path": record.path,
-        "sha256": record.sha256,
-        **fields,
-    }
-    output_path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    return output_path
-
-
 def _save_result(
     kind: str,
     result: BpmResult | KeyResult,
@@ -115,7 +93,7 @@ def _save_result(
         **asdict(result),
         "sample_rate": 22050,
     }
-    return _save_analysis(kind, fields, record, workspace)
+    return save_analysis(kind, fields, record, workspace)
 
 
 def _save_stems_result(
@@ -128,7 +106,7 @@ def _save_stems_result(
         "model": result.model,
         "stems": result.stems,
     }
-    return _save_analysis("stems", fields, record, workspace)
+    return save_analysis("stems", fields, record, workspace)
 
 
 def _save_midi_result(
@@ -142,7 +120,7 @@ def _save_midi_result(
         "midi_path": result.midi_path,
         "note_count": result.note_count,
     }
-    return _save_analysis("midi", fields, record, workspace)
+    return save_analysis("midi", fields, record, workspace)
 
 
 def _save_structure_result(
@@ -155,7 +133,7 @@ def _save_structure_result(
         "model": result.model,
         "sections": [asdict(section) for section in result.sections],
     }
-    return _save_analysis("structure", fields, record, workspace)
+    return save_analysis("structure", fields, record, workspace)
 
 
 def _run_bpm(argv: list[str]) -> int:
@@ -165,6 +143,11 @@ def _run_bpm(argv: list[str]) -> int:
         choices=("librosa", "muscriptor"),
         default="librosa",
         help="BPM 检测引擎",
+    )
+    parser.add_argument(
+        "--stem",
+        default=None,
+        help="用分轨估计 BPM, 如 drums",
     )
     args = parser.parse_args(argv)
 
@@ -176,12 +159,24 @@ def _run_bpm(argv: list[str]) -> int:
 
     try:
         record = import_audio(args.path)
-        result = estimate_bpm(record.path, engine=args.engine)
+        result = estimate_bpm(
+            record.path,
+            engine=args.engine,
+            workspace=workspace,
+            song_id=record.song_id,
+            stem=args.stem,
+        )
     except (AudioImportError, AnalysisError) as exc:
         print(f"分析失败: {exc}", file=sys.stderr)
         return 1
 
-    result_path = _save_result("bpm", result, record, workspace)
+    fields = {
+        **asdict(result),
+        "sample_rate": 22050,
+    }
+    if args.stem:
+        fields["stem"] = args.stem
+    result_path = save_analysis("bpm", fields, record, workspace)
 
     if args.json:
         payload = {
@@ -191,12 +186,15 @@ def _run_bpm(argv: list[str]) -> int:
             "bpm": result.bpm,
             "beat_count": result.beat_count,
             "beats": result.beats,
+            "stem": args.stem,
             "result_path": str(result_path),
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         print(f"歌曲: {record.path}")
         print(f"模型: {result.model}")
+        if args.stem:
+            print(f"BPM 来源: {args.stem}")
         print(f"BPM: {result.bpm:.2f}")
         print(f"拍点: {result.beat_count}")
         print(f"结果: {result_path}")
@@ -436,6 +434,11 @@ def _run_split(argv: list[str]) -> int:
         required=True,
         help="要切分的段落标签, 如 chorus",
     )
+    parser.add_argument(
+        "--stem",
+        default=None,
+        help="切指定分轨, 如 other",
+    )
     args = parser.parse_args(argv)
 
     from refm.application.errors import AnalysisError, AudioImportError
@@ -445,7 +448,13 @@ def _run_split(argv: list[str]) -> int:
     workspace = _workspace(args)
     try:
         record = import_audio(args.path)
-        result = split_sections(record.path, record.song_id, workspace, args.label)
+        result = split_sections(
+            record.path,
+            record.song_id,
+            workspace,
+            args.label,
+            stem=args.stem,
+        )
     except (AudioImportError, AnalysisError) as exc:
         print(f"切分失败: {exc}", file=sys.stderr)
         return 1
@@ -456,6 +465,7 @@ def _run_split(argv: list[str]) -> int:
             "path": record.path,
             "model": result.model,
             "label": result.label,
+            "stem": args.stem,
             "manifest_path": result.manifest_path,
             "sections": [asdict(cut) for cut in result.sections],
         }
@@ -463,6 +473,7 @@ def _run_split(argv: list[str]) -> int:
     else:
         print(f"歌曲: {record.path}")
         print(f"标签: {result.label}")
+        print(f"来源: {args.stem or '整曲'}")
         print("切分:")
         for cut in result.sections:
             print(f"  {cut.start:7.2f}-{cut.end:7.2f}  {cut.name}  {cut.path}")

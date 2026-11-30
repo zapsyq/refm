@@ -28,7 +28,7 @@ class ToolContract:
 BPM_TOOL = ToolContract(
     name="bpm",
     title="分析 BPM 和拍点",
-    description="分析音频文件的 BPM 和拍点, 返回 BPM、拍数和拍点位置。",
+    description="分析音频文件的 BPM 和拍点, 返回 BPM、拍数和拍点位置。可用 stem 指定分轨, 如 drums。",
     effects=ToolEffects(reads_source_audio=True),
 )
 
@@ -54,7 +54,7 @@ STEMS_TOOL = ToolContract(
 MIDI_TOOL = ToolContract(
     name="midi",
     title="音频转 MIDI",
-    description="把音频转成 MIDI, 写入工作区, 返回 MIDI 路径和音符数。",
+    description="把音频转成 MIDI, 写入工作区, 返回 MIDI 路径和音符数。默认 basic-pitch（可商用）；muscriptor 更强但非商业, 需要可选依赖和模型。",
     effects=ToolEffects(
         reads_source_audio=True,
         writes_artifacts=True,
@@ -80,7 +80,7 @@ STRUCTURE_TOOL = ToolContract(
 SPLIT_TOOL = ToolContract(
     name="split",
     title="按段落标签切分音频",
-    description="按 structure 结果的标签切出音频段, 输出 WAV 24-bit 和 manifest。需要先运行 structure。",
+    description="按 structure 结果的标签切出音频段, 可用 stem 指定分轨, 如 other。输出 WAV 24-bit 和 manifest。需要先运行 structure。",
     effects=ToolEffects(reads_source_audio=True, writes_artifacts=True),
 )
 
