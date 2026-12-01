@@ -2,7 +2,7 @@
 name: refm
 description: 用 REFM 逆向分析整首歌或指定段落，包括分轨、BPM、段落、切分、MIDI 和和弦。适用于本地音频分析，不用于普通 MIDI 编辑或乐谱记谱。
 metadata:
-  version: "2"
+  version: "3"
 ---
 
 # REFM
@@ -11,20 +11,26 @@ metadata:
 
 ## 流程选择
 
-根据请求选择最小必要流程，只执行完成请求所需的工具。
+根据请求选择流程，只执行完成请求所需的工具。整曲和弦所需的分轨和 BPM 属于流程本身，不算额外步骤。
 
 | 请求 | 流程 |
 |---|---|
 | 分轨 | `stems(path)` |
 | BPM 和拍点 | `bpm(path, engine="librosa", stem=None)` |
+| 调性 | `key(path)`；需要安装 `skey` 可选依赖 |
 | 段落布局 | `stems` → `bpm(stem="drums")` → `structure` |
 | 段落音频 | 段落布局 → `split(path, label, stem=None)` |
-| 段落 MIDI 或和弦 | 段落音频 → `midi(section_wav, ...)` → `chords(midi_path)` |
-| 整曲 MIDI 或和弦 | `midi(path, bpm=...)` → `chords(midi_path)` |
+| 段落 MIDI | 段落音频 → `midi(section_wav, ...)`；不调用 `chords` |
+| 段落和弦 | 段落音频 → `midi(section_wav, ...)` → `chords(midi_path)` |
+| 整曲 MIDI / 单条乐器 | `bpm(...)` → `midi(path, ...)`；不调用 `chords` |
+| 整曲和弦 | `stems` → `bpm(stem="drums")` → `midi(other 路径, bpm)` → `chords(midi_path)` |
 
-- `bpm` 指定 `stem="drums"` 时，需要先生成分轨。
-- 路径：`stems`、`bpm`、`structure`、`split` 接收原歌曲路径；`midi` 在段落流程中接收切出的段 WAV，在整曲流程中接收原歌曲；`chords` 接收 MIDI 路径。
-- RMS、chroma、和弦命名或调性分析不属于 REFM 流程，除非用户明确要求。
+- 整曲和弦默认使用 `other` 轨。只有用户明确要求混音版时，才用 `midi(path)` → `chords`，并在结果中标注含人声。
+- 单条乐器轨直接返回 `midi` 生成的 MIDI；它是多轨文件，不保证只含该乐器，不要拆轨，也不要调用 `chords` 量化单轨。
+- 走分轨的流程用 `bpm(stem="drums")`；只有用户明确只要混音 BPM 时用 `stem=None`。
+- 用户明确指定 engine、model、stem 或 BPM 时，按用户指定；未指定时使用上面的默认值。
+- `stems`、`bpm`、`structure`、`split` 接收原歌曲路径；`midi` 接收原曲、分轨 WAV 或切出的段 WAV；`chords` 只接收 MIDI。
+- RMS、chroma、和弦命名、逐小节和弦表不属于 REFM 流程。
 
 ## 边界
 
@@ -36,9 +42,13 @@ metadata:
 
 ## 前置条件
 
+- 输入音频为 PyAV 可解码的格式，常用 wav / mp3 / m4a / flac。
 - `structure` 需要已保存的 BPM 结果和全部四条分轨。
 - `split` 需要已保存的 structure 结果；指定 `stem` 时，需要对应的分轨。
 - `bpm` 指定 `stem` 时，需要对应的分轨。
+- 整曲和弦需要全部四条分轨和已保存的 BPM 结果，MIDI 输入是 `other` 分轨。
+- 整曲 MIDI / 单条乐器使用原曲时不需要分轨；指定分轨时，需要对应的分轨。
+- 工作区已有完整分轨或已保存的 BPM/结构结果时，直接复用，不重复运行。
 - 工具报告缺少结果时，先运行依赖的工具；结果必须来自对应工具，歌曲 ID 保持不变。
 
 ## 工作区
@@ -51,6 +61,21 @@ metadata:
 - 分析报告只在用户要求时输出；输出时写到 `<workspace>` 或用户指定的位置。
 
 ## 执行步骤
+
+### 整曲和弦
+
+1. `stems(path)` 生成四条分轨。
+2. `bpm(path, engine="librosa", stem="drums")`，保留返回的 `bpm`。
+3. 用 `stems` 返回的 `other` 路径调用 `midi(..., engine="muscriptor", model="medium", bpm=<bpm>)`；不可用时按“模型策略”处理。
+4. `chords(midi_path)` 量化和弦。
+
+### 整曲 MIDI / 单条乐器
+
+1. `bpm(path)`；如果已经有分轨且用户要按鼓轨对齐，用 `bpm(path, stem="drums")`。
+2. `midi(path, engine="muscriptor", model="medium", bpm=<bpm>)`；用户指定分轨时，把 `path` 换成对应分轨 WAV。
+3. 返回 `midi_path`，不调用 `chords`。
+
+### 段落和弦
 
 1. `stems(path)` 生成四条分轨。
 2. `bpm(path, engine="librosa", stem="drums")`，保留返回的 `bpm`。
@@ -79,9 +104,11 @@ metadata:
 
 ## 失败处理
 
-- 缺少 BPM 结果：调用 `bpm(path, stem="drums")`。
+- 缺少 BPM 结果（段落或整曲和弦流程）：调用 `bpm(path, stem="drums")`；用户只要混音 BPM 时用 `bpm(path)`。
 - 缺少分轨：调用 `stems(path)`。
 - 缺少结构结果：调用 `structure(path)`。
+- 整曲和弦缺少分轨：调用 `stems(path)`；用户明确拒绝分轨时，说明只能出混音版或整曲 MIDI，等用户选择。
+- `chords` 不支持选轨：用户要单条乐器时，返回 `midi` 生成的 MIDI，不拆轨、不量化。
 - 标签未知：使用 `structure` 返回的实际标签。
 - `medium` 权重缺失或不可用：按“模型策略”立即停止并询问，不自行排查。
 - `chords` 结果异常（例如整段被压成一两个长块）：如实报告；可提出的后续方案仅限 REFM 已有工具（更换音源、段落或重跑），由用户选择后再执行。
@@ -97,8 +124,10 @@ metadata:
 | BPM | `<workspace>/analysis/<song_id>-bpm.json` |
 | 结构 | `<workspace>/analysis/<song_id>-structure.json` |
 | 段落切分 | `<workspace>/sections/<song_id>/<label>/<stem>/` |
-| MIDI | `<workspace>/midi/<section_song_id>/<name>.mid` |
-| 和弦 | `<workspace>/midi/<section_song_id>/chords.mid` |
+| MIDI | `<workspace>/midi/<source_song_id>/<name>.mid` |
+| 和弦 | `<workspace>/midi/<source_song_id>/chords.mid` |
+
+`<source_song_id>` 是输入音频的 ID。整曲和弦的 MIDI 来自 `other.wav`，所以这里记录的是分轨 WAV 的 ID，不是原曲 ID。
 
 段落切分为 WAV 24-bit，保留原始采样率和声道。
 
@@ -107,11 +136,13 @@ metadata:
 - 段落标签是推断结果。
 - BPM 可能被估成半速或倍速。
 - `other` 轨可能缺少部分乐器，因此和弦可能不完整。
+- `chords` 会合并所有非鼓轨，不支持选择单条乐器轨。
+- 整曲和弦默认使用 `other` 轨；混音版只在用户明确要求时生成。
 - `chords` 只输出 MIDI；和弦名称和逐小节和弦表不由本流程生成，不要用 chroma 或模板匹配自行推断。
 - 单个段落的结果只覆盖该段，不代表整曲结果。
 
 ## 结束
 
-返回产物路径、标签、时间、实际模型和回退情况；如果因 `medium` 权重暂停，返回原因和待确认选项。
+返回产物路径、标签、时间、实际模型、音符数（如果工具返回）、和弦来源（`other` 或混音）、BPM 来源和回退情况；如果因 `medium` 权重暂停，返回原因和待确认选项。
 
-用户仅需切分时，在 `split` 之后停止；整曲分析不经过 `split`。
+用户只要 MIDI 时，在 `midi` 之后停止，不调用 `chords`；整曲和弦不经过 `split`。
