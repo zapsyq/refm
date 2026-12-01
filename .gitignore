@@ -29,5 +29,12 @@ models/
 *.onnx
 *.safetensors
 
+# 本地 MCP 配置
+.mcp.json
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
 # REFM 运行时
 .refm/

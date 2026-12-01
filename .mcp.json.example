@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "refm": {
+      "command": "<REPO>/.venv/Scripts/python.exe",
+      "args": ["-m", "refm.server"],
+      "env": {
+        "PYTHONPATH": "<REPO>/src",
+        "PYTHONDONTWRITEBYTECODE": "1"
+      }
+    }
+  }
+}
