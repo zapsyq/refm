@@ -2,7 +2,7 @@
 name: refm
 description: 用 REFM 逆向分析整首歌或指定段落，包括分轨、BPM、段落、切分、MIDI 和和弦。适用于本地音频分析，不用于普通 MIDI 编辑或乐谱记谱。
 metadata:
-  version: "1"
+  version: "2"
 ---
 
 # REFM
@@ -33,6 +33,15 @@ metadata:
 - `bpm` 指定 `stem` 时，需要对应的分轨。
 - 工具报告缺少结果时，先运行依赖的工具；结果必须来自对应工具，歌曲 ID 保持不变。
 
+## 工作区
+
+- 所有中间产物和结果只写入 `<workspace>`；不要写入项目目录、当前目录或 git 仓库。
+- `<workspace>` 默认在用户数据目录，不在项目里；用户指定目录时，把路径传给工具的 `workspace` 参数。
+- 不要在项目里创建脚本、日志、临时音频或 dump 文件。需要临时脚本时写到系统临时目录，用完删除。
+- 在项目里直接运行 CLI 时加 `-B`，避免生成 `__pycache__`。
+- 不要下载或复制模型权重到项目目录，模型缓存保持在用户级目录。
+- 分析报告只在用户要求时输出；输出时写到 `<workspace>` 或用户指定的位置。
+
 ## 执行步骤
 
 1. `stems(path)` 生成四条分轨。
@@ -49,12 +58,12 @@ metadata:
 ## 模型策略
 
 - MIDI 使用 MuScriptor 的 `medium` 模型；`midi` 工具本身的默认引擎是 Basic Pitch。
-- `medium` 权重在 HuggingFace 上是 gated 的：使用前需接受模型许可，并完成 `hf auth login` 或设置 `HF_TOKEN`；已有本地 `.safetensors` 时，直接将路径传给 `model`。
-- `medium` 权重缺失或无法加载时，停止 MIDI 步骤，报告真实原因，并询问用户选择：
+- `medium` 权重在 HuggingFace 上是 gated 的：使用前需接受模型许可，并完成 `hf auth login` 或设置 `HF_TOKEN`；用户提供本地 `.safetensors` 路径时，直接将路径传给 `model`。
+- `medium` 权重缺失或无法加载时，立即停止 MIDI 步骤并询问用户。不要搜索本地磁盘、HF 缓存、历史命令或环境变量，不要尝试 small/large，也不要自行下载。只给出三个选项：
   - 提供本地权重路径；
   - 完成 HF 登录/许可后重试；
   - 改用 Basic Pitch。
-  回退必须由用户确认。
+  只有用户选定后，才能继续排查或执行。回退必须由用户确认。
 - MuScriptor 报输入或参数错误时，如实报告，不切换模型。
 - 用户说明商用、商业安全，或明确不要非商业模型时，使用 Basic Pitch；不得将 MuScriptor 输出用于商业交付。
 - MuScriptor 权重为 CC BY-NC 4.0，仅限非商业用途；Basic Pitch 为 Apache-2.0。安装可选依赖视为接受相应许可。结果中记录实际使用的模型。
@@ -66,7 +75,7 @@ metadata:
 - 缺少分轨：调用 `stems(path)`。
 - 缺少结构结果：调用 `structure(path)`。
 - 标签未知：使用 `structure` 返回的实际标签。
-- `medium` 权重缺失或不可用：按“模型策略”停止并询问。
+- `medium` 权重缺失或不可用：按“模型策略”立即停止并询问，不自行排查。
 - 未检测到和弦：说明该段没有可用的和弦内容；仅在用户同意时切换段落重试。
 - 其他工具错误：如实报告，不自行构造结果。
 

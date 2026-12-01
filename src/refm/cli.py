@@ -12,6 +12,7 @@ from pathlib import Path
 
 from refm import __version__
 from refm.application.analysis import save_analysis
+from refm.application.workspace import resolve_workspace
 from refm.domain.bpm import BpmResult
 from refm.domain.key import KeyResult
 from refm.domain.midi import MidiResult
@@ -69,7 +70,7 @@ def _tool_parser(
         "--workspace",
         type=Path,
         default=None,
-        help="工作区目录, 默认为 .refm",
+        help="工作区目录, 默认为用户数据目录",
     )
     parser.add_argument("--json", action="store_true", help="输出 JSON 格式")
     return parser
@@ -77,9 +78,7 @@ def _tool_parser(
 
 def _workspace(args: argparse.Namespace) -> Path:
     """解析工作区目录"""
-    if args.workspace is not None:
-        return args.workspace
-    return Path.cwd() / ".refm"
+    return resolve_workspace(args.workspace)
 
 
 def _save_result(

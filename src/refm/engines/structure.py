@@ -423,6 +423,29 @@ def _section_labels(groups: list[int], energies: np.ndarray) -> list[str]:
     return labels
 
 
+def _merge_adjacent(sections: list[Section]) -> list[Section]:
+    """合并相邻且标签相同的段落"""
+    merged: list[Section] = []
+
+    for section in sections:
+        # 与上一段标签相同且首尾相连, 合并成一段
+        if (
+            merged
+            and merged[-1].label == section.label
+            and abs(merged[-1].end - section.start) < 1e-6
+        ):
+            previous = merged[-1]
+            merged[-1] = Section(
+                start=previous.start,
+                end=section.end,
+                label=previous.label,
+            )
+            continue
+        merged.append(section)
+
+    return merged
+
+
 def analyze(
     path: str | Path,
     beats: list[float],
@@ -461,5 +484,5 @@ def analyze(
 
     return StructureResult(
         model=MODEL,
-        sections=sections,
+        sections=_merge_adjacent(sections),
     )

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-import os
 from pathlib import Path
 from typing import Literal
 
@@ -19,6 +18,7 @@ from refm.application.midi import transcribe_audio
 from refm.application.stems import separate_stems
 from refm.application.structure import analyze_structure
 from refm.application.split import split_sections
+from refm.application.workspace import resolve_workspace
 from refm.contracts.tools import (
     BPM_TOOL,
     CHORDS_TOOL,
@@ -34,9 +34,7 @@ mcp = MCPServer("refm")
 
 def _workspace(value: str | None) -> Path:
     """解析工作区目录"""
-    if value is not None:
-        return Path(value).expanduser()
-    return Path(os.environ.get("REFM_WORKSPACE", Path.cwd() / ".refm"))
+    return resolve_workspace(value)
 
 
 def _error(tool: str, exc: Exception) -> RuntimeError:
