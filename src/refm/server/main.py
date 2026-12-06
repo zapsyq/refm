@@ -28,6 +28,7 @@ from refm.contracts.tools import (
     STEMS_TOOL,
     STRUCTURE_TOOL,
 )
+from refm.encoding import configure_stdio
 
 mcp = MCPServer("refm")
 
@@ -236,6 +237,7 @@ def split(
 
 def main() -> None:
     """以 stdio 启动 MCP 服务"""
+    configure_stdio()
     mcp.run()
 
 

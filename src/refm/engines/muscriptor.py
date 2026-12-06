@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from refm.encoding import utf8_env
 from refm.engines.device import select_device
 
 MODEL_SIZES = ("small", "medium", "large")
@@ -118,9 +119,13 @@ def transcribe(
         str(bpm if bpm is not None else 120),
     ]
 
+    # 子进程使用 UTF-8, 避免文件名含非 ASCII 字符时打印失败
+    env = utf8_env()
+
     try:
         completed = subprocess.run(
             command,
+            env=env,
             capture_output=True,
             text=True,
             encoding="utf-8",

@@ -24,6 +24,14 @@ SLOT_RATIO = 0.25
 TONE_RATIO = 0.5
 # 相邻块合并所需的最少音级集合相似度阈值
 MERGE_RATIO = 0.5
+# 每个音级最多保留的八度数
+MAX_OCTAVES = 2
+# 八度时长阈值，达到音级内最长八度的n比例才入选
+BASE_OCTAVE_RATIO = 0.5
+# 额外八度的时长阈值
+EXTRA_OCTAVE_RATIO = 0.7
+# 每个和弦块最多保留的音数
+MAX_CHORD_NOTES = 8
 
 
 class _Block(NamedTuple):
@@ -297,15 +305,30 @@ def _can_merge(
     return len(left & right) / len(left | right) >= MERGE_RATIO
 
 
+def _union_length(spans: list[tuple[float, float]]) -> float:
+    """对每个音高使用, 合并音符重叠区间, 返回总时长"""
+    spans.sort()
+    total = 0.0
+    # 以当前音符为起点, 遍历所有音符, 大于则替换
+    start, end = spans[0]
+    for left, right in spans[1:]:
+        if left <= end:
+            end = max(end, right)
+            continue
+        total += end - start
+        start, end = left, right
+    return total + end - start
+
+
 def _block_pitches(
     notes: list[tuple[float, float, int]],
     start: float,
     stop: float,
     classes: frozenset[int],
 ) -> list[int]:
-    """按与和弦块重叠时长给每个音级选定音高"""
-    # 音级，音高，持续时间
-    overlap: dict[int, dict[int, float]] = {}
+    """合并重叠区间算出每个八度的真实时长, 据此为各音级挑选八度音高"""
+    # 音级、音高、时间块
+    spans: dict[int, dict[int, list[tuple[float, float]]]] = {}
     for note_start, note_end, pitch in notes:
         pitch_class = pitch % 12
         if pitch_class not in classes:
@@ -314,26 +337,57 @@ def _block_pitches(
         finish = min(note_end, stop)
         if finish <= begin:
             continue
-        # 拿到overlap的外层值, 没有就以该音级为键新建一个空字典为值
-        values = overlap.setdefault(pitch_class, {})
-        # 内键查内值, 没存过返回0，加上音级重叠部分, 存过则累加
-        values[pitch] = values.get(pitch, 0.0) + (finish - begin)
+        # 拿到spans的外层值, 没有就以该音级为键新建一个空字典为值
+        spans.setdefault(pitch_class, {}).setdefault(pitch, []).append(
+            (begin, finish)
+        )
 
-    # 存储挑选后的音高
-    result: list[int] = []
+    # 每个音级选最低的若干个达标八度
+    selected: dict[int, float] = {}
     for pitch_class in classes:
-        # 获取overlap的内层字典
-        values = overlap.get(pitch_class)
+        values = spans.get(pitch_class)
         if not values:
             continue
-        # 这个音级里响得最久的那个八度的时长, 用来当筛选阈值
-        best = max(values.values())
-        # 把内层字典里的每一对音高与时长取出遍历, 最后保留最低的音高
-        result.append(
-            min(pitch for pitch, value in values.items() if value >= best * 0.5)
+        # 同一个音高的重复音符先并集, 避免重复音把时长抬高
+        merged = {
+            pitch: _union_length(intervals)
+            for pitch, intervals in values.items()
+        }
+        best = max(merged.values())
+        base_candidates = sorted(
+            pitch
+            for pitch, value in merged.items()
+            if value >= best * BASE_OCTAVE_RATIO
         )
-    # 重排序
-    return sorted(set(result))
+        if not base_candidates:
+            continue
+        # 取最低八度并记录信息
+        base = base_candidates[0]
+        selected[base] = merged[base]
+        # 额外八度要求的阈值
+        extra_candidates = [
+            pitch
+            for pitch in sorted(merged)
+            if pitch > base and merged[pitch] >= best * EXTRA_OCTAVE_RATIO
+        ]
+        for pitch in extra_candidates[:MAX_OCTAVES - 1]:
+            selected[pitch] = merged[pitch]
+
+    # 超过总音数上限时, 保留最低音, 其余取时长最长的
+    if len(selected) > MAX_CHORD_NOTES:
+        lowest = min(selected)
+        rest = sorted(
+            (pitch for pitch in selected if pitch != lowest),
+            key=lambda pitch: (-selected[pitch], pitch),
+        )
+        keep = {lowest, *rest[:MAX_CHORD_NOTES - 1]}
+        selected = {
+            pitch: value
+            for pitch, value in selected.items()
+            if pitch in keep
+        }
+
+    return sorted(selected)
 
 
 def _analyze_segments(

@@ -19,6 +19,7 @@ from refm.domain.midi import MidiResult
 from refm.domain.song import SongRecord
 from refm.domain.stems import StemResult
 from refm.domain.structure import StructureResult
+from refm.encoding import configure_stdio
 
 USAGE = """REFM - Reverse Engineering For Music
 
@@ -40,7 +41,7 @@ USAGE = """REFM - Reverse Engineering For Music
 
 
 def _configure_utf8() -> None:
-    """设置 Windows 终端编码格式为 UTF-8 防止中文乱码。"""
+    """设置终端和标准输出为 UTF-8, 防止中文乱码。"""
     if sys.platform == "win32":
         try:
             import ctypes
@@ -52,11 +53,7 @@ def _configure_utf8() -> None:
             # 某些终端没有真正的控制台句柄，忽略即可
             pass
 
-    for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.reconfigure(encoding="utf-8", errors="replace")
-        except (AttributeError, ValueError):
-            pass
+    configure_stdio()
 
 
 def _tool_parser(

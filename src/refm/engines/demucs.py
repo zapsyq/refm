@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from refm.encoding import utf8_env
+
 MODEL = "htdemucs"
 STEM_NAMES = ("vocals", "drums", "bass", "other")
 TIMEOUT_SEC = 3600
@@ -55,9 +57,13 @@ def separate(path: str | Path, output_dir: str | Path) -> dict[str, Path]:
         str(input_path),
     ]
 
+    # 子进程使用 UTF-8, 避免文件名含非 ASCII 字符时打印失败
+    env = utf8_env()
+
     try:
         completed = subprocess.run(
             command,
+            env=env,
             capture_output=True,
             text=True,
             encoding="utf-8",
