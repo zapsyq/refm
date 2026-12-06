@@ -35,8 +35,8 @@ BPM_TOOL = ToolContract(
 KEY_TOOL = ToolContract(
     name="key",
     title="分析调性",
-    description="分析音频文件的调性, 返回主音、大小调和置信度。",
-    effects=ToolEffects(reads_source_audio=True),
+    description="分析音频文件的调性, 返回主音、大小调和置信度, 并写入工作区。",
+    effects=ToolEffects(reads_source_audio=True, writes_artifacts=True),
 )
 
 STEMS_TOOL = ToolContract(

@@ -88,13 +88,23 @@ def bpm(
 
 
 @mcp.tool(name=KEY_TOOL.name, title=KEY_TOOL.title, description=KEY_TOOL.description)
-def key(path: str) -> dict:
+def key(path: str, workspace: str | None = None) -> dict:
     """分析音频的调性"""
+    workspace_path = _workspace(workspace)
     try:
         record = import_audio(path)
         result = estimate_key(record.path)
     except (AudioImportError, AnalysisError) as exc:
         raise _error(KEY_TOOL.name, exc) from exc
+
+    fields = {
+        "model": result.model,
+        "tonic": result.tonic,
+        "mode": result.mode,
+        "confidence": result.confidence,
+        "sample_rate": 22050,
+    }
+    result_path = save_analysis("key", fields, record, workspace_path)
 
     return {
         "song_id": record.song_id,
@@ -103,6 +113,7 @@ def key(path: str) -> dict:
         "mode": result.mode,
         "confidence": result.confidence,
         "model": result.model,
+        "result_path": str(result_path),
     }
 
 
