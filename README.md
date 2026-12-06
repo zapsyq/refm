@@ -96,7 +96,7 @@ REFM 只分析用户指定的文件，不维护歌曲库。分轨、分析结果
 | `bpm` | BPM 和拍点 |
 | `key` | 调性 |
 | `structure` | 段落结构：intro / verse / chorus / bridge / outro |
-| `split` | 按段落标签切出音频 |
+| `split` | 按段落标签或时间区间切出音频 |
 | `midi` | 音频转 MIDI |
 | `chords` | MIDI 量化为和弦长音 |
 

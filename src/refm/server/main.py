@@ -15,9 +15,9 @@ from refm.application.errors import AnalysisError, AudioImportError
 from refm.application.importing import import_audio
 from refm.application.key import estimate_key
 from refm.application.midi import transcribe_audio
+from refm.application.split import split_range, split_sections
 from refm.application.stems import separate_stems
 from refm.application.structure import analyze_structure
-from refm.application.split import split_sections
 from refm.application.workspace import resolve_workspace
 from refm.contracts.tools import (
     BPM_TOOL,
@@ -207,20 +207,44 @@ def structure(path: str, workspace: str | None = None) -> dict:
 )
 def split(
     path: str,
-    label: str,
+    label: str | None = None,
+    start: float | None = None,
+    end: float | None = None,
+    name: str | None = None,
     stem: str | None = None,
     workspace: str | None = None,
 ) -> dict:
-    """按段落标签切分音频"""
+    """按段落标签或时间区间切分音频"""
     try:
+        if label is not None and (start is not None or end is not None):
+            raise AnalysisError("label 与 start/end 不能同时提供")
+        if label is None and (start is None or end is None):
+            raise AnalysisError("需要提供 label, 或同时提供 start 和 end")
+        if label is None and name is None:
+            raise AnalysisError("区间模式需要提供 name")
+        if name is not None and label is not None:
+            raise AnalysisError("name 仅用于区间模式")
+
         record = import_audio(path)
-        result = split_sections(
-            record.path,
-            record.song_id,
-            _workspace(workspace),
-            label,
-            stem=stem,
-        )
+        workspace_path = _workspace(workspace)
+        if label is not None:
+            result = split_sections(
+                record.path,
+                record.song_id,
+                workspace_path,
+                label,
+                stem=stem,
+            )
+        else:
+            result = split_range(
+                record.path,
+                record.song_id,
+                workspace_path,
+                start,
+                end,
+                stem=stem,
+                name=name,
+            )
     except (AudioImportError, AnalysisError) as exc:
         raise _error(SPLIT_TOOL.name, exc) from exc
 

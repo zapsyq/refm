@@ -33,8 +33,10 @@ USAGE = """REFM - Reverse Engineering For Music
       [--engine basic-pitch|muscriptor] [--model PATH] [--bpm N]
   python -m refm.cli chords <song.mid> [--json] [--workspace DIR] [--bpm N]
   python -m refm.cli structure <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
-  python -m refm.cli split <song.wav|song.mp3|song.m4a|song.flac> --label LABEL [--json]
-      [--workspace DIR]
+  python -m refm.cli split <song.wav|song.mp3|song.m4a|song.flac> --label LABEL
+      [--stem STEM] [--json] [--workspace DIR]
+  python -m refm.cli split <song.wav|song.mp3|song.m4a|song.flac> --start TIME --end TIME --name NAME
+      [--stem STEM] [--json] [--workspace DIR]
   python -m refm.cli mcp
 
 """
@@ -423,12 +425,45 @@ def _run_structure(argv: list[str]) -> int:
     return 0
 
 
+def _timecode(value: str) -> float:
+    """把 90 或 1:30 解析成秒"""
+    try:
+        if ":" in value:
+            minutes, rest = value.split(":", 1)
+            total = float(minutes) * 60 + float(rest)
+        else:
+            total = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"时间格式无效: {value}") from None
+
+    if total < 0:
+        raise argparse.ArgumentTypeError(f"时间不能为负: {value}")
+    return total
+
+
 def _run_split(argv: list[str]) -> int:
-    parser = _tool_parser("refm split", "按段落标签切分音频")
+    parser = _tool_parser("refm split", "按段落标签或时间区间切分音频")
     parser.add_argument(
         "--label",
-        required=True,
+        default=None,
         help="要切分的段落标签, 如 chorus",
+    )
+    parser.add_argument(
+        "--start",
+        type=_timecode,
+        default=None,
+        help="区间开始, 如 90 或 1:30",
+    )
+    parser.add_argument(
+        "--end",
+        type=_timecode,
+        default=None,
+        help="区间结束, 如 120 或 2:00",
+    )
+    parser.add_argument(
+        "--name",
+        default=None,
+        help="区间模式的输出名称, 必填",
     )
     parser.add_argument(
         "--stem",
@@ -437,20 +472,44 @@ def _run_split(argv: list[str]) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.label is not None and (args.start is not None or args.end is not None):
+        print("--label 与 --start/--end 不能同时使用", file=sys.stderr)
+        return 2
+    if args.label is None and (args.start is None or args.end is None):
+        print("需要 --label, 或同时提供 --start 和 --end", file=sys.stderr)
+        return 2
+    if args.label is None and args.name is None:
+        print("区间模式需要 --name", file=sys.stderr)
+        return 2
+    if args.name is not None and args.label is not None:
+        print("--name 仅用于区间模式", file=sys.stderr)
+        return 2
+
     from refm.application.errors import AnalysisError, AudioImportError
     from refm.application.importing import import_audio
-    from refm.application.split import split_sections
+    from refm.application.split import split_range, split_sections
 
     workspace = _workspace(args)
     try:
         record = import_audio(args.path)
-        result = split_sections(
-            record.path,
-            record.song_id,
-            workspace,
-            args.label,
-            stem=args.stem,
-        )
+        if args.label is not None:
+            result = split_sections(
+                record.path,
+                record.song_id,
+                workspace,
+                args.label,
+                stem=args.stem,
+            )
+        else:
+            result = split_range(
+                record.path,
+                record.song_id,
+                workspace,
+                args.start,
+                args.end,
+                stem=args.stem,
+                name=args.name,
+            )
     except (AudioImportError, AnalysisError) as exc:
         print(f"切分失败: {exc}", file=sys.stderr)
         return 1

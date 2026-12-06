@@ -1,4 +1,4 @@
-"""按段落标签切分音频"""
+"""按段落标签或时间区间切分音频"""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
+from refm.application.beats import load_beats
 from refm.application.errors import AnalysisError
 from refm.domain.split import SplitResult
 from refm.domain.structure import Section
@@ -59,24 +60,33 @@ def _load_structure(
     )
 
 
-def split_sections(
+def _source_path(
     path: str | Path,
     song_id: str,
     workspace: Path,
+    stem: str | None,
+) -> Path:
+    """解析切分来源, 指定分轨时使用分轨 WAV"""
+    if stem is None:
+        return Path(path).expanduser()
+
+    source_path = workspace / "stems" / song_id / f"{stem}.wav"
+    if not source_path.is_file():
+        raise AnalysisError(f"未找到分轨: {stem}")
+    return source_path
+
+
+def _cut(
+    source_path: Path,
+    sections: list[Section],
     label: str,
-    stem: str | None = None,
+    workspace: Path,
+    song_id: str,
+    stem: str | None,
 ) -> SplitResult:
-    """按段落标签切出音频"""
-    sections, structure_model, sha256 = _load_structure(workspace, song_id)
-
-    source_path = Path(path).expanduser()
-    if stem is not None:
-        source_path = workspace / "stems" / song_id / f"{stem}.wav"
-        if not source_path.is_file():
-            raise AnalysisError(f"未找到分轨: {stem}")
-
+    """调用引擎切出音频"""
     try:
-        result = split_audio(
+        return split_audio(
             source_path,
             sections,
             label,
@@ -86,6 +96,17 @@ def split_sections(
     except SplitError as exc:
         raise AnalysisError(str(exc)) from exc
 
+
+def _write_manifest(
+    result: SplitResult,
+    song_id: str,
+    path: str | Path,
+    source_path: Path,
+    sha256: str,
+    stem: str | None,
+    extra: dict,
+) -> SplitResult:
+    """把切分结果写入清单"""
     manifest = {
         "song_id": song_id,
         "path": str(Path(path).expanduser().resolve()),
@@ -94,7 +115,7 @@ def split_sections(
         "model": result.model,
         "label": result.label,
         "stem": stem,
-        "structure_model": structure_model,
+        **extra,
         "sections": [asdict(cut) for cut in result.sections],
     }
     manifest_path = Path(result.manifest_path)
@@ -107,3 +128,66 @@ def split_sections(
         raise AnalysisError(f"写入切分清单失败: {exc}") from exc
 
     return result
+
+
+def _snap(value: float, beats: list[float]) -> float:
+    """把时间吸附到最近的拍点"""
+    return min(beats, key=lambda beat: abs(beat - value))
+
+
+def split_sections(
+    path: str | Path,
+    song_id: str,
+    workspace: Path,
+    label: str,
+    stem: str | None = None,
+) -> SplitResult:
+    """按段落标签切出音频"""
+    sections, structure_model, sha256 = _load_structure(workspace, song_id)
+
+    source_path = _source_path(path, song_id, workspace, stem)
+    result = _cut(source_path, sections, label, workspace, song_id, stem)
+    return _write_manifest(
+        result,
+        song_id,
+        path,
+        source_path,
+        sha256,
+        stem,
+        {"structure_model": structure_model},
+    )
+
+
+def split_range(
+    path: str | Path,
+    song_id: str,
+    workspace: Path,
+    start: float,
+    end: float,
+    name: str,
+    stem: str | None = None,
+) -> SplitResult:
+    """按时间区间切出音频, 起止吸附到最近的拍点"""
+    if not name:
+        raise AnalysisError("区间名称不能为空")
+    if end <= start:
+        raise AnalysisError("区间结束时间必须晚于开始时间")
+
+    beats, sha256 = load_beats(workspace, song_id)
+    snapped_start = _snap(start, beats)
+    snapped_end = _snap(end, beats)
+    if snapped_end <= snapped_start:
+        raise AnalysisError("区间吸附后为空, 请扩大起止范围")
+
+    section = Section(start=snapped_start, end=snapped_end, label=name)
+    source_path = _source_path(path, song_id, workspace, stem)
+    result = _cut(source_path, [section], name, workspace, song_id, stem)
+    return _write_manifest(
+        result,
+        song_id,
+        path,
+        source_path,
+        sha256,
+        stem,
+        {"requested_start": start, "requested_end": end},
+    )

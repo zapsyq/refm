@@ -20,6 +20,7 @@ metadata:
 | 调性 | `key(path)`；需要安装 `skey` 可选依赖 |
 | 段落布局 | `stems` → `bpm(stem="drums")` → `structure` |
 | 段落音频 | 段落布局 → `split(path, label, stem=None)` |
+| 段落音频（指定区间） | `bpm(path, stem="drums")` → `split(path, start=<秒>, end=<秒>, name=<名称>, stem=None)` |
 | 段落 MIDI | 段落音频 → `midi(section_wav, ...)`；不调用 `chords` |
 | 段落和弦 | 段落音频 → `midi(section_wav, ...)` → `chords(midi_path)` |
 | 整曲 MIDI / 单条乐器 | `bpm(...)` → `midi(path, ...)`；不调用 `chords` |
@@ -44,7 +45,7 @@ metadata:
 
 - 输入音频为 PyAV 可解码的格式，常用 wav / mp3 / m4a / flac。
 - `structure` 需要已保存的 BPM 结果和全部四条分轨。
-- `split` 需要已保存的 structure 结果；指定 `stem` 时，需要对应的分轨。
+- `split` 标签模式需要已保存的 structure 结果；区间模式需要已保存的 BPM 结果。指定 `stem` 时，需要对应的分轨。
 - `bpm` 指定 `stem` 时，需要对应的分轨。
 - 整曲和弦需要全部四条分轨和已保存的 BPM 结果，MIDI 输入是 `other` 分轨。
 - 整曲 MIDI / 单条乐器使用原曲时不需要分轨；指定分轨时，需要对应的分轨。
@@ -88,6 +89,16 @@ metadata:
 
 多段匹配时，先全部切出并列出名称和时间，由用户确认目标段后再转 MIDI；用户确认前不进行 MIDI 转换。
 
+### 指定区间
+
+用户给出大致时间时，直接用区间模式，不需要 structure：
+
+1. `bpm(path, engine="librosa", stem="drums")`，保留拍点结果。
+2. `split(path, start=<开始秒>, end=<结束秒>, name=<名称>, stem=<轨>)`；start/end 用秒，name 必填，用来区分不同区间。工具会把起止吸附到最近的拍点。
+3. 返回时列出用户给的时间和实际切出的时间，说明吸附后的差异。
+
+切出后的 MIDI 和和弦步骤与“段落和弦”相同。
+
 ## 模型策略
 
 - MIDI 使用 MuScriptor 的 `medium` 模型；`midi` 工具本身的默认引擎是 Basic Pitch。
@@ -104,7 +115,7 @@ metadata:
 
 ## 失败处理
 
-- 缺少 BPM 结果（段落或整曲和弦流程）：调用 `bpm(path, stem="drums")`；用户只要混音 BPM 时用 `bpm(path)`。
+- 缺少 BPM 结果（区间切分、段落或整曲和弦流程）：调用 `bpm(path, stem="drums")`；用户只要混音 BPM 时用 `bpm(path)`。
 - 缺少分轨：调用 `stems(path)`。
 - 缺少结构结果：调用 `structure(path)`。
 - 整曲和弦缺少分轨：调用 `stems(path)`；用户明确拒绝分轨时，说明只能出混音版或整曲 MIDI，等用户选择。
@@ -123,7 +134,7 @@ metadata:
 | 分轨 | `<workspace>/stems/<song_id>/` |
 | BPM | `<workspace>/analysis/<song_id>-bpm.json` |
 | 结构 | `<workspace>/analysis/<song_id>-structure.json` |
-| 段落切分 | `<workspace>/sections/<song_id>/<label>/<stem>/` |
+| 段落切分 | `<workspace>/sections/<song_id>/<label 或 name>/<stem>/` |
 | MIDI | `<workspace>/midi/<source_song_id>/<name>.mid` |
 | 和弦 | `<workspace>/midi/<source_song_id>/chords.mid` |
 
@@ -133,6 +144,7 @@ metadata:
 
 ## 限制
 
+- 区间切分的起止会吸附到最近的拍点，实际时间可能和用户给的差半拍。
 - 段落标签是推断结果。
 - BPM 可能被估成半速或倍速。
 - `other` 轨可能缺少部分乐器，因此和弦可能不完整。

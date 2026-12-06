@@ -28,27 +28,17 @@ def _ensure_available():
     return soundfile
 
 
-def _cut_plan(
-    boundaries: list[float],
+def _section_samples(
+    section: Section,
     sample_rate: int,
     total: int,
-) -> tuple[list[float], list[int]]:
-    """添加首尾时间并计算切采样点"""
-    duration = total / sample_rate
-    times = [0.0] + boundaries + [duration]
-
-    if any(time <= 0.0 or time >= duration for time in boundaries):
-        raise SplitError("段落边界超出音频范围")
-    if any(right <= left for left, right in zip(times, times[1:])):
-        raise SplitError("段落边界重复或倒序")
-
-    samples = [min(total, max(0, round(time * sample_rate))) for time in times]
-    samples[0] = 0
-    samples[-1] = total
-    if any(right <= left for left, right in zip(samples, samples[1:])):
-        raise SplitError("切点间距小于一个采样")
-
-    return times, samples
+) -> tuple[int, int]:
+    """把段落起止时间换算成采样点"""
+    start = min(total, max(0, round(section.start * sample_rate)))
+    end = min(total, max(0, round(section.end * sample_rate)))
+    if end <= start:
+        raise SplitError(f"段落区间无效: {section.start} - {section.end}")
+    return start, end
 
 
 def _write_segments(
@@ -99,25 +89,22 @@ def split(
         raise SplitError(str(exc)) from exc
 
     total = int(audio.shape[0])
-    # 所有段落的结束时间
-    boundaries = [section.end for section in sections[:-1]]
-    # 计算切点时间
-    times, samples = _cut_plan(boundaries, sample_rate, total)
+    # 每个匹配段按自己的起止时间换算采样点, 不要求段落首尾相连
+    segments = [
+        _section_samples(section, sample_rate, total)
+        for _, section in matches
+    ]
 
     output_dir = (output_root / label / stem).resolve() if stem else (
         output_root / label
     ).resolve()
     names = [f"{label}_{number}" for number in range(1, len(matches) + 1)]
     paths = [output_dir / f"{name}.wav" for name in names]
-    segments = [
-        (samples[index], samples[index + 1])
-        for index, _ in matches
-    ]
 
     _write_segments(audio, sample_rate, segments, paths)
 
     cuts = []
-    for (index, _), name, path, (start_sample, end_sample) in zip(
+    for (index, section), name, output_path, (start_sample, end_sample) in zip(
         matches, names, paths, segments
     ):
         cuts.append(
@@ -125,11 +112,11 @@ def split(
                 name=name,
                 label=label,
                 section_index=index,
-                start=round(times[index], 3),
-                end=round(times[index + 1], 3),
+                start=round(section.start, 3),
+                end=round(section.end, 3),
                 start_sample=start_sample,
                 end_sample=end_sample,
-                path=str(path),
+                path=str(output_path),
             )
         )
 
