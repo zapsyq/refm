@@ -66,7 +66,7 @@ MIDI_TOOL = ToolContract(
 CHORDS_TOOL = ToolContract(
     name="chords",
     title="MIDI 量化为和弦长音",
-    description="把杂乱的 MIDI 量化成和弦长音, 输出 chords.mid。",
+    description="把杂乱的 MIDI 量化成和弦长音, 输出 <输入名>_chords.mid。",
     effects=ToolEffects(writes_artifacts=True),
 )
 

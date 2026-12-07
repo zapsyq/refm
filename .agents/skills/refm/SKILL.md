@@ -41,7 +41,7 @@ REFM 处理本地音频，产出调性、BPM、分轨、段落结构、段落音
 | 段落结构 | `<workspace>/analysis/structure.json` |
 | 段落音频 | `<workspace>/sections/<label 或 name>/<stem>/` |
 | 段落 MIDI | `<workspace>/midi/<name>.mid` |
-| 段落和弦 | `<workspace>/midi/<name>.chords.mid` |
+| 段落和弦 | `<workspace>/midi/<name>_chords.mid` |
 
 `<workspace>` 是该曲的项目目录，而非 `song_id`。工具自动创建 `project.json` 并复制原曲。段落音频采用 24-bit WAV，保留原始采样率与声道。
 
@@ -115,7 +115,7 @@ REFM 处理本地音频，产出调性、BPM、分轨、段落结构、段落音
 
 - 输入：MIDI 文件。
 - 可通过 `bpm` 指定速度；未指定时使用 MIDI 内记录的速度。
-- 输出：量化后的和弦长音 MIDI，写入 `midi/<name>.chords.mid`。
+- 输出：量化后的和弦长音 MIDI，写入 `midi/<name>_chords.mid`。
 - 合并所有非鼓轨，不支持选择单条乐器轨。
 
 ## 模型策略

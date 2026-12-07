@@ -22,7 +22,7 @@ def analyze_chords(
     if bpm is not None and not 20 <= bpm <= 400:
         raise AnalysisError("BPM 必须在 20 到 400 之间")
 
-    output_path = workspace / "midi" / f"{path.stem}.chords.mid"
+    output_path = workspace / "midi" / f"{path.stem}_chords.mid"
 
     try:
         result = analyze_midi(path, bpm=bpm)
