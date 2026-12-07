@@ -1,0 +1,35 @@
+# Disclaimer
+
+[中文](DISCLAIMER.md) | [English](DISCLAIMER.en.md)
+
+## Lawful Use
+
+REFM is intended solely for local analysis of audio that you have the right to process. You are responsible for obtaining any necessary authorization for audio, samples, recordings, and other materials, and for complying with applicable copyright, contractual, and local laws.
+
+REFM does not support or assist in circumventing DRM, license checks, or other technical protection measures, and must not be used for unauthorized reproduction or distribution of copyrighted works.
+
+## User Responsibility
+
+You are responsible for how you use REFM, the inputs and outputs, and any consequences arising from them. Stems, MIDI, key, BPM, and other results are inferences and are not guaranteed to be accurate, complete, or fit for any particular purpose.
+
+Analysis results do not grant you any additional rights to the original audio, stems, MIDI, or other generated content. Before publishing or using results commercially, verify the authorization for the source material and outputs yourself.
+
+## Third-Party Tools and Licenses
+
+Third-party components retain their respective licenses, copyright notices, and terms of use; see [THIRD_PARTY_NOTICES.en.md](THIRD_PARTY_NOTICES.en.md).
+
+By installing any optional dependency, you acknowledge that you have read and accepted the license terms of that dependency and its bundled components. Some weights also require separate acceptance on their hosting platform, such as MuScriptor.
+
+REFM does not host or distribute any model weights; see the third-party notices for how each weight is obtained. The main components are:
+
+- **S-KEY**: code is MIT-licensed; the `skey.pt` weights are restricted to non-commercial research use. The weights are provided with the S-KEY package, obtained by the package manager from the upstream repository when the optional `skey` dependency is installed; REFM does not separately distribute them.
+- **Demucs**: code is MIT-licensed; the weight license is not separately stated and some weights may be non-commercial only. Weights are downloaded by Demucs on first use; REFM does not distribute them.
+- **Basic Pitch**: code and model weights are Apache-2.0; weights are provided with the `basic-pitch` package; REFM does not separately distribute them.
+- **MuScriptor**: code is MIT-licensed; weights are CC BY-NC 4.0, non-commercial use only, require license acceptance on Hugging Face, and are downloaded by MuScriptor; REFM does not distribute them.
+- **Beat This**: code is MIT-licensed; weights are not separately declared and are used under the project's MIT license; training data includes copyrighted or restrictively licensed material; weights are downloaded by Beat This; REFM does not distribute them. Beat This is a transitive dependency of MuScriptor, used for beat detection.
+
+## Disclaimer and Limitation of Liability
+
+REFM is provided “as is”, without any express or implied warranties, including warranties of merchantability, fitness for a particular purpose, and non-infringement. To the extent permitted by applicable law, the authors and copyright holders are not liable for any claims, damages, or other liability arising from the use of or inability to use REFM.
+
+These disclaimers and limitations are subject to the [MIT License](LICENSE). This document does not modify the MIT License or alter the terms of any third-party license.

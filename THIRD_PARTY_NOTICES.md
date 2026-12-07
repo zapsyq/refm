@@ -1,5 +1,7 @@
 # 第三方声明
 
+[中文](THIRD_PARTY_NOTICES.md) | [English](THIRD_PARTY_NOTICES.en.md)
+
 REFM 自身代码采用 [MIT License](LICENSE)。下列第三方组件保留其各自的许可证、版权声明和使用条件。
 
 安装任何可选依赖，即视为您已阅读并接受该依赖及其随附组件的许可条款。部分权重还需在托管平台单独接受许可，例如 MuScriptor。
