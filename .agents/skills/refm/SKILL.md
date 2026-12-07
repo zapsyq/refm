@@ -60,7 +60,7 @@ REFM 处理本地音频文件，产出调性、BPM、分轨、段落结构、段
 4. `structure(path)`：读取 `sections`，按出现顺序列出标签和起止时间。
 5. 将段落列表交给用户，确认需要分析哪些段落。用户未指定时不得自行选择；同名段落按出现顺序编号（如 chorus_1、chorus_2）。
 6. 对确认的标签调用 `split(path, label=<label>, stem="other")`。多个同名段落时，先列出切出的文件和时间，由用户确认目标后再继续。
-7. `midi(section_path, engine="muscriptor", model="medium", bpm=<bpm>)`；模型不可用时按“模型策略”处理。
+7. 按“模型策略”确认权重来源后，调用 `midi(section_path, engine="muscriptor", model="medium", bpm=<bpm>)`；用户选择 Basic Pitch 时，改为 `midi(section_path, engine="basic-pitch", bpm=<bpm>)`。
 8. `chords(midi_path)`。
 9. 返回每个段落的标签、起止时间、音频路径、MIDI 路径、和弦路径、实际模型和音符数。
 
@@ -102,6 +102,7 @@ REFM 处理本地音频文件，产出调性、BPM、分轨、段落结构、段
 
 - 输入：原曲、分轨 WAV 或段落 WAV。
 - 默认引擎为 basic-pitch；默认流程使用 muscriptor + medium。
+- 使用 `medium` 前，按“模型策略”确认权重来源。
 - 可用 `bpm` 显式指定速度；完整分析传入 `bpm(stem="drums")` 的结果。
 - 输出：多轨 MIDI 文件，写入 `midi/<source_song_id>/<name>.mid`。
 - 单条乐器轨直接返回 MIDI，不拆轨；不调用 `chords` 量化单轨。
@@ -117,11 +118,9 @@ REFM 处理本地音频文件，产出调性、BPM、分轨、段落结构、段
 
 - 段落 MIDI 使用 MuScriptor 的 `medium` 模型；`midi` 工具本身的默认引擎是 Basic Pitch。
 - `medium` 权重在 HuggingFace 上是 gated 的：使用前需接受模型许可，并完成 `hf auth login` 或设置 `HF_TOKEN`；用户提供本地 `.safetensors` 路径时，直接将路径传给 `model`。
-- `medium` 权重缺失或无法加载时，立即停止 MIDI 步骤并询问用户。不得搜索本地磁盘、HF 缓存、历史命令或环境变量，不得尝试 small/large，不得自行下载。只提供以下选项：
-  - 提供本地权重路径；
-  - 完成 HF 登录或接受许可后重试；
-  - 改用 Basic Pitch。
-  只有用户选定后才能继续。回退必须由用户确认。
+- 调用 `midi` 使用 `medium` 前，先确认权重来源：本地 `.safetensors` 路径，或已接受许可并完成 HF 登录。两者都没有时，先询问用户选择哪种方式，或改用 Basic Pitch；不得直接发起调用。
+- 首次使用 `medium` 需要下载并加载权重，可能耗时数分钟；发起调用前向用户说明。
+- 权重缺失或加载失败时，立即停止并询问用户。不得搜索本地磁盘、HF 缓存、历史命令或环境变量，不得尝试 small/large，不得自行下载。可选处理：提供本地权重路径、完成 HF 登录后重试、改用 Basic Pitch；回退必须由用户确认。
 - MuScriptor 报输入或参数错误时，如实报告，不切换模型。
 - 用户说明商用、商业安全，或明确不要非商业模型时，使用 Basic Pitch；不得将 MuScriptor 输出用于商业交付。
 - MuScriptor 权重为 CC BY-NC 4.0，仅限非商业用途；Basic Pitch 为 Apache-2.0。安装可选依赖视为接受相应许可。结果中记录实际使用的模型。
@@ -136,6 +135,7 @@ REFM 处理本地音频文件，产出调性、BPM、分轨、段落结构、段
 - `key` 缺少依赖或权重：停止并询问用户安装或跳过；跳过时在结果中说明调性未生成。
 - `bpm` 使用 `muscriptor` 引擎但缺少可选依赖：报告并询问是否安装，不自动切换引擎。
 - `medium` 权重缺失或不可用：按“模型策略”立即停止并询问，不自行排查。
+- `midi` 调用超时或失败：报告实际等待时间和错误，询问用户是否重试、更换权重或改用 Basic Pitch；不得静默重复调用。
 - `chords` 不支持选轨：用户要单条乐器时返回 `midi` 生成的 MIDI，不拆轨、不量化。
 - `chords` 结果异常（例如整段被压成一两个长块）：如实报告；提出的后续方案仅限 REFM 已有工具（更换音源、段落或重跑），由用户选择后再执行。
 - 分轨缺少所需信息（例如 `other` 轨缺少人声或贝斯）：报告限制，询问是否更换音源，不自行补偿。
