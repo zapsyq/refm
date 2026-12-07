@@ -27,7 +27,7 @@ REFM 不托管、不分发任何模型权重。各权重的获取方式如下：
 ## Demucs
 
 - 代码许可：MIT License（https://github.com/adefossez/demucs）
-- 权重许可：未明确说明；作者表示无法授予许可
+- 权重许可：未单独说明；MIT 代码许可不一定覆盖模型权重
 - 训练数据：MUSDB 含仅限研究用途的数据；6 源模型 `htdemucs_6s` 训练于 Meta 内部数据，可能适用 CC BY-NC
 - 权重获取：由 Demucs 在首次运行时从上游地址下载
 - REFM 不分发权重；用户自行下载并承担许可风险
@@ -42,8 +42,26 @@ REFM 不托管、不分发任何模型权重。各权重的获取方式如下：
 ## Beat This
 
 - 代码许可：MIT License（https://github.com/CPJKU/beat_this）
-- 权重许可：MIT License
+- 权重许可：未单独声明；按项目 MIT 许可使用
 - 训练数据：部分素材受版权保护或限制性 CC 许可，使用者需自行评估
 - 权重获取：由 `beat_this` 在首次运行时从其官方云盘下载
 - 说明：Beat This 是 MuScriptor 的传递依赖，用于节拍检测
 - REFM 不分发权重
+
+## 运行时依赖
+
+REFM 以源码形式发布，不包含第三方二进制文件。通过 `uv sync` 安装时，包管理器会从 PyPI 获取以下依赖；它们分别适用上游许可证，REFM 不对其进行修改或静态链接。
+
+| 组件 | 许可证 | 说明 |
+|---|---|---|
+| PyAV | BSD-3-Clause | Python 绑定；PyPI 二进制 wheel 内含 FFmpeg 库 |
+| FFmpeg | LGPL-2.1-or-later（部分构建可能启用 GPL 组件） | 由 PyAV wheel 提供，用于音频解码 |
+| soundfile | BSD-3-Clause | Python 绑定；PyPI 二进制 wheel 内含 libsndfile |
+| libsndfile | LGPL-2.1-or-later | 由 soundfile wheel 提供，用于 WAV 读写 |
+| soxr | LGPL-2.1-or-later | librosa 的重采样后端 |
+| lameenc | LGPL-3.0-or-later | Demucs 的 MP3 编码依赖；REFM 不输出 MP3 |
+| tqdm | MPL-2.0 AND MIT | 进度条；未修改源代码 |
+
+其余直接及传递依赖（Basic Pitch、Demucs、librosa、MCP SDK、NumPy、ONNX Runtime、pretty_midi 等）采用 Apache-2.0、MIT、BSD 或 ISC 许可，许可证文件随对应包分发。
+
+若重新分发包含上述二进制组件的环境（例如容器镜像或打包后的应用），请保留其许可证与版权声明，并遵守 LGPL 对动态链接库替换的要求。

@@ -24,7 +24,7 @@ REFM 不托管、不分发任何模型权重；各权重的获取方式以第三
 - **Demucs**：代码为 MIT License；权重许可未明确说明，部分可能仅限非商业用途，由 Demucs 在首次运行时自行下载；REFM 不分发。
 - **Basic Pitch**：代码与模型权重均为 Apache-2.0，权重随 `basic-pitch` 包提供；REFM 不单独分发。
 - **MuScriptor**：代码为 MIT License；权重为 CC BY-NC 4.0，仅限非商业用途，需在 Hugging Face 接受许可，由 MuScriptor 自行下载；REFM 不分发。
-- **Beat This**：代码与模型权重均为 MIT License，训练数据含受版权保护或限制性许可的素材；权重由 Beat This 自行下载；REFM 不分发。Beat This 为 MuScriptor 的传递依赖，用于节拍检测。
+- **Beat This**：代码为 MIT License；权重未单独声明，按项目 MIT 许可使用；训练数据含受版权保护或限制性许可的素材；权重由 Beat This 自行下载；REFM 不分发。Beat This 为 MuScriptor 的传递依赖，用于节拍检测。
 
 ## 免责与责任限制
 

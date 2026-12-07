@@ -19,7 +19,7 @@ classifiers = [
     "Topic :: Multimedia :: Sound/Audio :: Analysis",
 ]
 dependencies = [
-    "av>=18.1.0",
+    "av>=18.1.1",
     "basic-pitch>=0.4.0",
     "demucs>=4.1.0",
     "librosa>=0.11.0",
@@ -31,7 +31,7 @@ dependencies = [
 
 [project.optional-dependencies]
 skey = [
-    "skey",
+    "skey @ git+https://github.com/deezer/skey@80d9590e150b836a341dfc6dbf05aa20bc81d10b",
 ]
 muscriptor = [
     "muscriptor>=0.4.0,<0.5",
@@ -41,8 +41,16 @@ muscriptor = [
 refm = "refm.cli:main"
 refm-mcp = "refm.server.main:main"
 
+[project.urls]
+Homepage = "https://github.com/zapsyq/refm"
+Repository = "https://github.com/zapsyq/refm"
+Issues = "https://github.com/zapsyq/refm/issues"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/refm"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.uv]
 environments = [
@@ -65,6 +73,3 @@ override-dependencies = [
 [[tool.uv.index]]
 url = "https://pypi.org/simple"
 default = true
-
-[tool.uv.sources]
-skey = { git = "https://github.com/deezer/skey" }

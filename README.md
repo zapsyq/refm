@@ -160,9 +160,9 @@ REFM 代码采用 MIT License。模型权重不由本项目分发。
 | Demucs | 代码 MIT，权重许可未明确 | 分轨 |
 | MuScriptor | 代码 MIT，权重 CC BY-NC 4.0 | MIDI 转谱（可选） |
 | S-KEY | 代码 MIT，权重仅限非商业研究 | 调性 |
-| Beat This | MIT | MuScriptor 传递依赖 |
+| Beat This | 代码 MIT，权重未单独声明 | MuScriptor 传递依赖 |
 
-商用场景请使用 Basic Pitch。完整声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [DISCLAIMER.md](DISCLAIMER.md)。
+商用场景请使用 Basic Pitch，并避免使用 S-KEY 调性（仅限非商业研究）与 MuScriptor 转谱（CC BY-NC 4.0）；分轨权重的许可需自行确认。完整声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [DISCLAIMER.md](DISCLAIMER.md)。
 
 ## FAQ
 

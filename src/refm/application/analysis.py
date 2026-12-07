@@ -1,4 +1,4 @@
-"""分析结果落盘"""
+"""保存音频分析结果基底"""
 
 from __future__ import annotations
 
