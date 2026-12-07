@@ -114,8 +114,8 @@ def estimate_key(path: str | Path) -> tuple[str, str, float]:
             with torch.no_grad():
                 batch = waveform.unsqueeze(0)
                 cropped = crop_fn(hcqt(batch), torch.zeros(1, device=device))
-                logits = chromanet(cropped)
-                probabilities = torch.softmax(torch.mean(logits, dim=0), dim=-1)
+                # ChromaNet 已输出 24 类的 softmax 概率, 只需对 batch 维求均值
+                probabilities = chromanet(cropped).mean(dim=0)
                 index = int(probabilities.argmax())
     except SkeyError:
         raise
