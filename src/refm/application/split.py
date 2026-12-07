@@ -8,17 +8,15 @@ from pathlib import Path
 
 from refm.application.beats import load_beats
 from refm.application.errors import AnalysisError
+from refm.application.workspace import read_project
 from refm.domain.split import SplitResult
 from refm.domain.structure import Section
 from refm.engines.split import SplitError, split as split_audio
 
 
-def _load_structure(
-    workspace: Path,
-    song_id: str,
-) -> tuple[list[Section], str, str]:
+def _load_structure(workspace: Path) -> tuple[list[Section], str, str]:
     """读取段落结果"""
-    path = workspace / "analysis" / f"{song_id}-structure.json"
+    path = workspace / "analysis" / "structure.json"
     if not path.is_file():
         raise AnalysisError("未找到段落结果, 请先运行 refm structure")
 
@@ -29,8 +27,6 @@ def _load_structure(
 
     if not isinstance(payload, dict):
         raise AnalysisError("段落结果格式无效, 请重新运行 refm structure")
-    if payload.get("song_id") != song_id:
-        raise AnalysisError("段落结果与当前音频不匹配, 请重新运行 refm structure")
 
     raw = payload.get("sections")
     if not isinstance(raw, list) or not raw:
@@ -62,7 +58,6 @@ def _load_structure(
 
 def _source_path(
     path: str | Path,
-    song_id: str,
     workspace: Path,
     stem: str | None,
 ) -> Path:
@@ -70,7 +65,7 @@ def _source_path(
     if stem is None:
         return Path(path).expanduser()
 
-    source_path = workspace / "stems" / song_id / f"{stem}.wav"
+    source_path = workspace / "stems" / f"{stem}.wav"
     if not source_path.is_file():
         raise AnalysisError(f"未找到分轨: {stem}")
     return source_path
@@ -81,7 +76,6 @@ def _cut(
     sections: list[Section],
     label: str,
     workspace: Path,
-    song_id: str,
     stem: str | None,
 ) -> SplitResult:
     """调用引擎切出音频"""
@@ -90,7 +84,7 @@ def _cut(
             source_path,
             sections,
             label,
-            workspace / "sections" / song_id,
+            workspace / "sections",
             stem=stem,
         )
     except SplitError as exc:
@@ -99,7 +93,7 @@ def _cut(
 
 def _write_manifest(
     result: SplitResult,
-    song_id: str,
+    workspace: Path,
     path: str | Path,
     source_path: Path,
     sha256: str,
@@ -107,8 +101,9 @@ def _write_manifest(
     extra: dict,
 ) -> SplitResult:
     """把切分结果写入清单"""
+    project = read_project(workspace)
     manifest = {
-        "song_id": song_id,
+        "song_id": project["song_id"],
         "path": str(Path(path).expanduser().resolve()),
         "source_path": str(source_path.resolve()),
         "sha256": sha256,
@@ -137,19 +132,18 @@ def _snap(value: float, beats: list[float]) -> float:
 
 def split_sections(
     path: str | Path,
-    song_id: str,
     workspace: Path,
     label: str,
     stem: str | None = None,
 ) -> SplitResult:
     """按段落标签切出音频"""
-    sections, structure_model, sha256 = _load_structure(workspace, song_id)
+    sections, structure_model, sha256 = _load_structure(workspace)
 
-    source_path = _source_path(path, song_id, workspace, stem)
-    result = _cut(source_path, sections, label, workspace, song_id, stem)
+    source_path = _source_path(path, workspace, stem)
+    result = _cut(source_path, sections, label, workspace, stem)
     return _write_manifest(
         result,
-        song_id,
+        workspace,
         path,
         source_path,
         sha256,
@@ -160,7 +154,6 @@ def split_sections(
 
 def split_range(
     path: str | Path,
-    song_id: str,
     workspace: Path,
     start: float,
     end: float,
@@ -173,18 +166,18 @@ def split_range(
     if end <= start:
         raise AnalysisError("区间结束时间必须晚于开始时间")
 
-    beats, sha256 = load_beats(workspace, song_id)
+    beats, sha256 = load_beats(workspace)
     snapped_start = _snap(start, beats)
     snapped_end = _snap(end, beats)
     if snapped_end <= snapped_start:
         raise AnalysisError("区间吸附后为空, 请扩大起止范围")
 
     section = Section(start=snapped_start, end=snapped_end, label=name)
-    source_path = _source_path(path, song_id, workspace, stem)
-    result = _cut(source_path, [section], name, workspace, song_id, stem)
+    source_path = _source_path(path, workspace, stem)
+    result = _cut(source_path, [section], name, workspace, stem)
     return _write_manifest(
         result,
-        song_id,
+        workspace,
         path,
         source_path,
         sha256,

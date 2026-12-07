@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from pathlib import Path
 from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
@@ -18,7 +17,7 @@ from refm.application.midi import transcribe_audio
 from refm.application.split import split_range, split_sections
 from refm.application.stems import separate_stems
 from refm.application.structure import analyze_structure
-from refm.application.workspace import resolve_workspace
+from refm.application.workspace import prepare_project, resolve_workspace
 from refm.contracts.tools import (
     BPM_TOOL,
     CHORDS_TOOL,
@@ -31,11 +30,6 @@ from refm.contracts.tools import (
 from refm.encoding import configure_stdio
 
 mcp = MCPServer("refm")
-
-
-def _workspace(value: str | None) -> Path:
-    """解析工作区目录"""
-    return resolve_workspace(value)
 
 
 def _error(tool: str, exc: Exception) -> RuntimeError:
@@ -51,14 +45,13 @@ def bpm(
     workspace: str | None = None,
 ) -> dict:
     """分析音频的 BPM 和拍点"""
-    workspace_path = _workspace(workspace)
     try:
         record = import_audio(path)
+        workspace_path = prepare_project(workspace, record)
         result = estimate_bpm(
             record.path,
             engine=engine,
             workspace=workspace_path,
-            song_id=record.song_id,
             stem=stem,
         )
     except (AudioImportError, AnalysisError) as exc:
@@ -73,7 +66,7 @@ def bpm(
     }
     if stem:
         fields["stem"] = stem
-    result_path = save_analysis("bpm", fields, record, workspace_path)
+    result_path = save_analysis("bpm", fields, workspace_path)
 
     return {
         "song_id": record.song_id,
@@ -90,9 +83,9 @@ def bpm(
 @mcp.tool(name=KEY_TOOL.name, title=KEY_TOOL.title, description=KEY_TOOL.description)
 def key(path: str, workspace: str | None = None) -> dict:
     """分析音频的调性"""
-    workspace_path = _workspace(workspace)
     try:
         record = import_audio(path)
+        workspace_path = prepare_project(workspace, record)
         result = estimate_key(record.path)
     except (AudioImportError, AnalysisError) as exc:
         raise _error(KEY_TOOL.name, exc) from exc
@@ -104,7 +97,7 @@ def key(path: str, workspace: str | None = None) -> dict:
         "confidence": result.confidence,
         "sample_rate": 22050,
     }
-    result_path = save_analysis("key", fields, record, workspace_path)
+    result_path = save_analysis("key", fields, workspace_path)
 
     return {
         "song_id": record.song_id,
@@ -122,7 +115,8 @@ def stems(path: str, workspace: str | None = None) -> dict:
     """分离音频的四条分轨"""
     try:
         record = import_audio(path)
-        result = separate_stems(record.path, record.song_id, _workspace(workspace))
+        workspace_path = prepare_project(workspace, record)
+        result = separate_stems(record.path, workspace_path)
     except (AudioImportError, AnalysisError) as exc:
         raise _error(STEMS_TOOL.name, exc) from exc
 
@@ -145,10 +139,10 @@ def midi(
     """把音频转成 MIDI"""
     try:
         record = import_audio(path)
+        workspace_path = prepare_project(workspace, record)
         result = transcribe_audio(
             record.path,
-            record.song_id,
-            _workspace(workspace),
+            workspace_path,
             engine=engine,
             model=model,
             bpm=bpm,
@@ -173,7 +167,11 @@ def chords(
 ) -> dict:
     """把杂乱的 MIDI 量化成和弦长音"""
     try:
-        output_path = analyze_chords(midi_path, _workspace(workspace), bpm=bpm)
+        output_path = analyze_chords(
+            midi_path,
+            resolve_workspace(workspace, midi_path),
+            bpm=bpm,
+        )
     except AnalysisError as exc:
         raise _error(CHORDS_TOOL.name, exc) from exc
 
@@ -189,10 +187,10 @@ def chords(
 )
 def structure(path: str, workspace: str | None = None) -> dict:
     """分析歌曲的段落结构"""
-    workspace_path = _workspace(workspace)
     try:
         record = import_audio(path)
-        result = analyze_structure(record.path, record.song_id, workspace_path)
+        workspace_path = prepare_project(workspace, record)
+        result = analyze_structure(record.path, workspace_path)
     except (AudioImportError, AnalysisError) as exc:
         raise _error(STRUCTURE_TOOL.name, exc) from exc
 
@@ -200,7 +198,7 @@ def structure(path: str, workspace: str | None = None) -> dict:
         "model": result.model,
         "sections": [asdict(section) for section in result.sections],
     }
-    result_path = save_analysis("structure", fields, record, workspace_path)
+    result_path = save_analysis("structure", fields, workspace_path)
 
     return {
         "song_id": record.song_id,
@@ -237,11 +235,10 @@ def split(
             raise AnalysisError("name 仅用于区间模式")
 
         record = import_audio(path)
-        workspace_path = _workspace(workspace)
+        workspace_path = prepare_project(workspace, record)
         if label is not None:
             result = split_sections(
                 record.path,
-                record.song_id,
                 workspace_path,
                 label,
                 stem=stem,
@@ -249,7 +246,6 @@ def split(
         else:
             result = split_range(
                 record.path,
-                record.song_id,
                 workspace_path,
                 start,
                 end,

@@ -4,7 +4,7 @@
 
 ### Reverse Engineering For Music
 
-**把一首歌拆开，看它怎么编的。**
+**本地单曲音乐分析与转谱工具**
 
 [![Python](https://img.shields.io/badge/python-3.11-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-f4c430?style=flat-square)](LICENSE)
@@ -15,7 +15,7 @@
 
 ---
 
-REFM 是一个本地运行的单曲音乐逆向分析工具。它把音频分离为分轨，分析 BPM、拍点和段落结构，按段落切出音频，并对指定段落执行 MIDI 转谱和和弦量化。所有分析在本机完成，提供命令行和 MCP 两种接口。
+REFM 是本地运行的单曲音乐逆向分析工具。它将音频分离为分轨，分析 BPM、拍点与段落结构，按段落切分音频，并对指定段落执行 MIDI 转谱与和弦量化。全部分析在本机完成，提供命令行与 MCP 两种接口。
 
 > [!NOTE]
 > 项目处于早期阶段（0.1.x），命令与输出可能调整。
@@ -57,18 +57,18 @@ source .venv/bin/activate
 > [!IMPORTANT]
 > `uv.lock` 按 PyPI 的 torch 解析。若已安装 CUDA 版 torch，请使用 `uv sync --no-install-package torch`，避免被替换为 CPU 版。CUDA 版安装命令以 [PyTorch 官网](https://pytorch.org/get-started/locally/) 为准。
 
-### 分析一首歌
+### 完整分析示例
 
 ```bash
 refm stems song.mp3
 refm bpm song.mp3 --stem drums
 refm structure song.mp3
 refm split song.mp3 --label chorus --stem other
-refm midi "<workspace>/sections/.../chorus.wav" --engine muscriptor --model medium --bpm 136
-refm chords "<workspace>/midi/.../chorus.mid"
+refm midi "./song/sections/chorus/other/chorus_1.wav" --engine muscriptor --model medium --bpm 136
+refm chords "./song/midi/chorus_1.mid"
 ```
 
-`structure` 依赖已保存的 BPM 结果和四条分轨。切分输出 WAV 24-bit，保留原始采样率和声道；`chords` 输出 MIDI。
+`structure` 依赖已保存的 BPM 结果与四条分轨。切分结果以 24-bit WAV 输出，保留原始采样率与声道；`chords` 输出 MIDI。
 
 各命令参数见 `refm <command> --help`。
 
@@ -78,15 +78,19 @@ refm chords "<workspace>/midi/.../chorus.mid"
 音频 → 分轨 → BPM / 拍点 → 段落结构 → 段落切分 → MIDI 转谱 → 和弦量化
 ```
 
-REFM 只分析用户指定的文件，不维护歌曲库。分轨、分析结果、切分音频和 MIDI 都写入工作区，默认位于系统用户数据目录。
+REFM 仅分析用户指定的文件，不维护歌曲库。每首歌曲的产物集中存放于单一项目目录，默认在当前目录下以歌曲文件名创建；工具自动写入 `project.json` 并复制原曲。
 
-| 系统 | 工作区 |
-|---|---|
-| Windows | `%LOCALAPPDATA%\refm` |
-| macOS | `~/Library/Application Support/refm` |
-| Linux | `~/.local/share/refm` |
+```text
+<当前目录>/<歌曲名>/
+  project.json
+  <原曲文件>
+  analysis/
+  stems/
+  sections/
+  midi/
+```
 
-可用 `--workspace DIR` 或环境变量 `REFM_WORKSPACE` 覆盖。
+`--workspace DIR` 可指定项目目录；`REFM_WORKSPACE` 用于设置父目录。
 
 ## 命令
 
@@ -163,47 +167,47 @@ REFM 代码采用 MIT License。模型权重不由本项目分发。
 ## FAQ
 
 <details>
-<summary><strong>需要 GPU 吗？</strong></summary>
+<summary><strong>是否需要 GPU？</strong></summary>
 
-不需要。没有检测到 GPU 时自动使用 CPU，但分轨和转谱会明显变慢。
-
-</details>
-
-<details>
-<summary><strong>会上传我的音频吗？</strong></summary>
-
-不会。分析在本机完成。模型权重由对应工具从官方地址下载，下载过程不包含音频。
+不需要。未检测到 GPU 时自动使用 CPU，但分轨与转谱会明显变慢。
 
 </details>
 
 <details>
-<summary><strong>MuScriptor 权重怎么获取？</strong></summary>
+<summary><strong>音频是否会上传？</strong></summary>
 
-权重为 CC BY-NC 4.0，仅限非商业用途。需要在 Hugging Face 接受许可并登录，或直接把本地 `.safetensors` 路径传给 `--model`。
+不会。分析全程在本机完成；模型权重由对应工具从官方地址下载，下载内容不包含音频。
 
 </details>
 
 <details>
-<summary><strong>为什么 chords 会把和弦合并？</strong></summary>
+<summary><strong>如何获取 MuScriptor 权重？</strong></summary>
 
-量化算法仍在改进，可能把相邻的相近和弦合并，或把过渡段压成长块。当前版本应把结果当作和弦草图，而不是精确转谱。
+权重采用 CC BY-NC 4.0，仅限非商业用途。使用前需在 Hugging Face 接受许可并登录，或将本地 `.safetensors` 路径传给 `--model`。
+
+</details>
+
+<details>
+<summary><strong>为什么和弦会被合并？</strong></summary>
+
+量化算法仍处于改进阶段，可能合并相邻的相近和弦，或将过渡段压缩为长音块。当前版本的结果应视为和弦草图，而非精确转谱。
 
 </details>
 
 ## 已知限制
 
 - BPM 可能被识别为半速或倍速。
-- 段落标签为推断结果。
-- `other` 轨可能缺少人声和贝斯，和弦根音可能不完整。
+- 段落标签由算法推断。
+- `other` 轨可能缺少人声与贝斯，导致和弦根音不完整。
 - `chords` 仅输出 MIDI，不提供和弦命名。
 
 ## 免责声明
 
-REFM 仅用于分析你有权处理的音频。分析结果属于推断，不保证准确、完整或可用于特定目的。详见 [DISCLAIMER.md](DISCLAIMER.md)。
+REFM 仅用于分析用户有权处理的音频。分析结果属于推断，不保证准确、完整或适用于特定目的。详见 [DISCLAIMER.md](DISCLAIMER.md)。
 
 ## 贡献
 
-欢迎通过 GitHub Issues 报告问题或提交 Pull Request。提交前请确保改动聚焦、可复现。
+欢迎通过 GitHub Issues 报告问题或提交 Pull Request。提交前请确保改动范围聚焦且可复现。
 
 ## 许可
 

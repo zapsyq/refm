@@ -5,23 +5,23 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from refm.domain.song import SongRecord
+from refm.application.workspace import read_project
 
 
 def save_analysis(
     kind: str,
     fields: dict,
-    record: SongRecord,
     workspace: Path,
 ) -> Path:
-    """把分析结果写入 <workspace>/analysis/<song_id>-<kind>.json"""
+    """把分析结果写入 <project>/analysis/<kind>.json"""
+    project = read_project(workspace)
     analysis_dir = workspace / "analysis"
     analysis_dir.mkdir(parents=True, exist_ok=True)
-    output_path = analysis_dir / f"{record.song_id}-{kind}.json"
+    output_path = analysis_dir / f"{kind}.json"
     payload = {
-        "song_id": record.song_id,
-        "path": record.path,
-        "sha256": record.sha256,
+        "song_id": project["song_id"],
+        "path": project["path"],
+        "sha256": project["sha256"],
         **fields,
     }
     output_path.write_text(

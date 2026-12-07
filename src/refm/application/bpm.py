@@ -18,7 +18,6 @@ def estimate_bpm(
     sample_rate: int = 22050,
     engine: str = "librosa",
     workspace: Path | None = None,
-    song_id: str | None = None,
     stem: str | None = None,
 ) -> BpmResult:
     """估计 BPM 和拍点"""
@@ -27,9 +26,9 @@ def estimate_bpm(
 
     audio_path = Path(path).expanduser()
     if stem is not None:
-        if workspace is None or song_id is None:
-            raise AnalysisError("指定 stem 时必须提供 workspace 和 song_id")
-        audio_path = workspace / "stems" / song_id / f"{stem}.wav"
+        if workspace is None:
+            raise AnalysisError("指定 stem 时必须提供 workspace")
+        audio_path = workspace / "stems" / f"{stem}.wav"
         if not audio_path.is_file():
             raise AnalysisError(f"未找到分轨: {stem}")
 

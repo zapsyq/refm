@@ -12,11 +12,9 @@ from pathlib import Path
 
 from refm import __version__
 from refm.application.analysis import save_analysis
-from refm.application.workspace import resolve_workspace
-from refm.domain.bpm import BpmResult
+from refm.application.workspace import prepare_project, resolve_workspace
 from refm.domain.key import KeyResult
 from refm.domain.midi import MidiResult
-from refm.domain.song import SongRecord
 from refm.domain.stems import StemResult
 from refm.domain.structure import StructureResult
 from refm.encoding import configure_stdio
@@ -69,69 +67,59 @@ def _tool_parser(
         "--workspace",
         type=Path,
         default=None,
-        help="工作区目录, 默认为用户数据目录",
+        help="项目目录, 默认在当前目录下按歌名创建",
     )
     parser.add_argument("--json", action="store_true", help="输出 JSON 格式")
     return parser
 
 
-def _workspace(args: argparse.Namespace) -> Path:
-    """解析工作区目录"""
-    return resolve_workspace(args.workspace)
-
-
-def _save_result(
-    kind: str,
-    result: BpmResult | KeyResult,
-    record: SongRecord,
+def _save_key_result(
+    result: KeyResult,
     workspace: Path,
 ) -> Path:
-    """结果写入 <workspace>/analysis/<song_id>-<kind>.json"""
+    """结果写入 <project>/analysis/key.json"""
     fields = {
         **asdict(result),
         "sample_rate": 22050,
     }
-    return save_analysis(kind, fields, record, workspace)
+    return save_analysis("key", fields, workspace)
 
 
 def _save_stems_result(
     result: StemResult,
-    record: SongRecord,
     workspace: Path,
 ) -> Path:
-    """结果写入 <workspace>/analysis/<song_id>-stems.json"""
+    """结果写入 <project>/analysis/stems.json"""
     fields = {
         "model": result.model,
         "stems": result.stems,
     }
-    return save_analysis("stems", fields, record, workspace)
+    return save_analysis("stems", fields, workspace)
 
 
 def _save_midi_result(
     result: MidiResult,
-    record: SongRecord,
     workspace: Path,
 ) -> Path:
-    """结果写入 <workspace>/analysis/<song_id>-midi.json"""
+    """结果写入 <project>/analysis/midi-<name>.json"""
     fields = {
         "model": result.model,
         "midi_path": result.midi_path,
         "note_count": result.note_count,
     }
-    return save_analysis("midi", fields, record, workspace)
+    return save_analysis(f"midi-{Path(result.midi_path).stem}", fields, workspace)
 
 
 def _save_structure_result(
     result: StructureResult,
-    record: SongRecord,
     workspace: Path,
 ) -> Path:
-    """结果写入 <workspace>/analysis/<song_id>-structure.json"""
+    """结果写入 <project>/analysis/structure.json"""
     fields = {
         "model": result.model,
         "sections": [asdict(section) for section in result.sections],
     }
-    return save_analysis("structure", fields, record, workspace)
+    return save_analysis("structure", fields, workspace)
 
 
 def _run_bpm(argv: list[str]) -> int:
@@ -153,15 +141,13 @@ def _run_bpm(argv: list[str]) -> int:
     from refm.application.bpm import estimate_bpm
     from refm.application.importing import import_audio
 
-    workspace = _workspace(args)
-
     try:
         record = import_audio(args.path)
+        workspace = prepare_project(args.workspace, record)
         result = estimate_bpm(
             record.path,
             engine=args.engine,
             workspace=workspace,
-            song_id=record.song_id,
             stem=args.stem,
         )
     except (AudioImportError, AnalysisError) as exc:
@@ -174,7 +160,7 @@ def _run_bpm(argv: list[str]) -> int:
     }
     if args.stem:
         fields["stem"] = args.stem
-    result_path = save_analysis("bpm", fields, record, workspace)
+    result_path = save_analysis("bpm", fields, workspace)
 
     if args.json:
         payload = {
@@ -206,16 +192,15 @@ def _run_key(argv: list[str]) -> int:
     from refm.application.importing import import_audio
     from refm.application.key import estimate_key
 
-    workspace = _workspace(args)
-
     try:
         record = import_audio(args.path)
+        workspace = prepare_project(args.workspace, record)
         result = estimate_key(record.path)
     except (AudioImportError, AnalysisError) as exc:
         print(f"分析失败: {exc}", file=sys.stderr)
         return 1
 
-    result_path = _save_result("key", result, record, workspace)
+    result_path = _save_key_result(result, workspace)
 
     if args.json:
         payload = {
@@ -243,16 +228,15 @@ def _run_stems(argv: list[str]) -> int:
     from refm.application.importing import import_audio
     from refm.application.stems import separate_stems
 
-    workspace = _workspace(args)
-
     try:
         record = import_audio(args.path)
-        result = separate_stems(record.path, record.song_id, workspace)
+        workspace = prepare_project(args.workspace, record)
+        result = separate_stems(record.path, workspace)
     except (AudioImportError, AnalysisError) as exc:
         print(f"分轨失败: {exc}", file=sys.stderr)
         return 1
 
-    result_path = _save_stems_result(result, record, workspace)
+    result_path = _save_stems_result(result, workspace)
 
     if args.json:
         payload = {
@@ -309,13 +293,11 @@ def _run_midi(argv: list[str]) -> int:
     from refm.application.importing import import_audio
     from refm.application.midi import transcribe_audio
 
-    workspace = _workspace(args)
-
     try:
         record = import_audio(args.path)
+        workspace = prepare_project(args.workspace, record)
         result = transcribe_audio(
             record.path,
-            record.song_id,
             workspace,
             engine=args.engine,
             model=args.model,
@@ -325,7 +307,7 @@ def _run_midi(argv: list[str]) -> int:
         print(f"转谱失败: {exc}", file=sys.stderr)
         return 1
 
-    result_path = _save_midi_result(result, record, workspace)
+    result_path = _save_midi_result(result, workspace)
 
     if args.json:
         payload = {
@@ -367,7 +349,7 @@ def _run_chords(argv: list[str]) -> int:
     from refm.application.chords import analyze_chords
     from refm.application.errors import AnalysisError
 
-    workspace = _workspace(args)
+    workspace = resolve_workspace(args.workspace, args.path)
 
     try:
         midi_output = analyze_chords(args.path, workspace, bpm=args.bpm)
@@ -392,16 +374,15 @@ def _run_structure(argv: list[str]) -> int:
     from refm.application.importing import import_audio
     from refm.application.structure import analyze_structure
 
-    workspace = _workspace(args)
-
     try:
         record = import_audio(args.path)
-        result = analyze_structure(record.path, record.song_id, workspace)
+        workspace = prepare_project(args.workspace, record)
+        result = analyze_structure(record.path, workspace)
     except (AudioImportError, AnalysisError) as exc:
         print(f"段落分析失败: {exc}", file=sys.stderr)
         return 1
 
-    result_path = _save_structure_result(result, record, workspace)
+    result_path = _save_structure_result(result, workspace)
 
     if args.json:
         payload = {
@@ -489,13 +470,12 @@ def _run_split(argv: list[str]) -> int:
     from refm.application.importing import import_audio
     from refm.application.split import split_range, split_sections
 
-    workspace = _workspace(args)
     try:
         record = import_audio(args.path)
+        workspace = prepare_project(args.workspace, record)
         if args.label is not None:
             result = split_sections(
                 record.path,
-                record.song_id,
                 workspace,
                 args.label,
                 stem=args.stem,
@@ -503,7 +483,6 @@ def _run_split(argv: list[str]) -> int:
         else:
             result = split_range(
                 record.path,
-                record.song_id,
                 workspace,
                 args.start,
                 args.end,

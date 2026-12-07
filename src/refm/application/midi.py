@@ -17,7 +17,6 @@ from refm.engines.muscriptor import transcribe as transcribe_muscriptor
 
 def transcribe_audio(
     path: str | Path,
-    song_id: str,
     workspace: Path,
     engine: str = "basic-pitch",
     model: str | None = None,
@@ -31,7 +30,7 @@ def transcribe_audio(
     if bpm is not None and not 20 <= bpm <= 400:
         raise AnalysisError("BPM 必须在 20 到 400 之间")
 
-    output_dir = workspace / "midi" / song_id
+    output_dir = workspace / "midi"
     output_dir.mkdir(parents=True, exist_ok=True)
 
     output_path = output_dir / f"{Path(path).stem}.mid"

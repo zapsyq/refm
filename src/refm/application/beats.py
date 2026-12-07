@@ -8,9 +8,9 @@ from pathlib import Path
 from refm.application.errors import AnalysisError
 
 
-def load_beats(workspace: Path, song_id: str) -> tuple[list[float], str]:
+def load_beats(workspace: Path) -> tuple[list[float], str]:
     """读取拍点结果, 返回拍点和音频 sha256"""
-    result_path = workspace / "analysis" / f"{song_id}-bpm.json"
+    result_path = workspace / "analysis" / "bpm.json"
     if not result_path.is_file():
         raise AnalysisError("未找到拍点结果, 请先运行 refm bpm")
 
@@ -19,8 +19,8 @@ def load_beats(workspace: Path, song_id: str) -> tuple[list[float], str]:
     except (OSError, ValueError) as exc:
         raise AnalysisError("读取拍点结果失败, 请重新运行 refm bpm") from exc
 
-    if not isinstance(payload, dict) or payload.get("song_id") != song_id:
-        raise AnalysisError("拍点结果与当前音频不匹配, 请重新运行 refm bpm")
+    if not isinstance(payload, dict):
+        raise AnalysisError("拍点结果格式无效, 请重新运行 refm bpm")
 
     raw = payload.get("beats")
     if not isinstance(raw, list) or len(raw) < 4:

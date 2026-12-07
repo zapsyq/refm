@@ -11,9 +11,9 @@ from refm.domain.stems import StemResult
 from refm.engines.demucs import MODEL, STEM_NAMES, DemucsError, separate
 
 
-def separate_stems(path: str | Path, song_id: str, workspace: Path) -> StemResult:
+def separate_stems(path: str | Path, workspace: Path) -> StemResult:
     """分离四轨并写入工作区"""
-    output_dir = workspace / "stems" / song_id
+    output_dir = workspace / "stems"
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # 临时目录放在输出目录下, 保证移动到最终位置是同盘原子操作

@@ -10,14 +10,6 @@ from refm.engines.midi_chords import analyze as analyze_midi
 from refm.engines.midi_chords import write_chords_midi
 
 
-def _song_id(path: Path) -> str:
-    """从 MIDI 路径推断歌曲 ID"""
-    parent = path.parent.name
-    if parent.startswith("song_"):
-        return parent
-    return path.stem
-
-
 def analyze_chords(
     midi_path: str | Path,
     workspace: Path,
@@ -30,8 +22,7 @@ def analyze_chords(
     if bpm is not None and not 20 <= bpm <= 400:
         raise AnalysisError("BPM 必须在 20 到 400 之间")
 
-    song_id = _song_id(path)
-    output_path = workspace / "midi" / song_id / "chords.mid"
+    output_path = workspace / "midi" / f"{path.stem}.chords.mid"
 
     try:
         result = analyze_midi(path, bpm=bpm)

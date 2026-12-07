@@ -29,7 +29,7 @@ BPM_TOOL = ToolContract(
     name="bpm",
     title="分析 BPM 和拍点",
     description="分析音频文件的 BPM 和拍点, 返回 BPM、拍数和拍点位置。可用 stem 指定分轨, 如 drums。",
-    effects=ToolEffects(reads_source_audio=True),
+    effects=ToolEffects(reads_source_audio=True, writes_artifacts=True),
 )
 
 KEY_TOOL = ToolContract(
@@ -74,7 +74,7 @@ STRUCTURE_TOOL = ToolContract(
     name="structure",
     title="歌曲段落分析",
     description="基于工作区已有的 BPM 和四条分轨, 把歌曲切成 intro/verse/chorus/bridge/outro 段落, 返回每段起止时间和标签。需要先运行 bpm 和 stems。",
-    effects=ToolEffects(reads_source_audio=True),
+    effects=ToolEffects(reads_source_audio=True, writes_artifacts=True),
 )
 
 SPLIT_TOOL = ToolContract(
