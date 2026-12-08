@@ -80,7 +80,7 @@ STRUCTURE_TOOL = ToolContract(
 SPLIT_TOOL = ToolContract(
     name="split",
     title="按段落标签或时间区间切分音频",
-    description="按 structure 的标签或给定的时间区间切出音频段, 可用 stem 指定分轨, 如 other。标签模式需要先运行 structure; 区间模式需要 name 和已保存的 bpm, 起止时间会吸附到最近的拍点。输出 WAV 24-bit 和 manifest。",
+    description="按 structure 的标签或给定的时间区间切出音频段, 可用 stem 指定分轨, 如 other。标签模式需要先运行 structure; 区间模式需要 name 和已保存的 bpm, 起止时间会吸附到最近的拍点, 输出文件名为 <name>.wav。输出 WAV 24-bit 和 manifest。",
     effects=ToolEffects(reads_source_audio=True, writes_artifacts=True),
 )
 

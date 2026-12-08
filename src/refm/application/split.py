@@ -77,6 +77,7 @@ def _cut(
     label: str,
     workspace: Path,
     stem: str | None,
+    output_name: str | None = None,
 ) -> SplitResult:
     """调用引擎切出音频"""
     try:
@@ -86,6 +87,7 @@ def _cut(
             label,
             workspace / "sections",
             stem=stem,
+            output_name=output_name,
         )
     except SplitError as exc:
         raise AnalysisError(str(exc)) from exc
@@ -174,7 +176,14 @@ def split_range(
 
     section = Section(start=snapped_start, end=snapped_end, label=name)
     source_path = _source_path(path, workspace, stem)
-    result = _cut(source_path, [section], name, workspace, stem)
+    result = _cut(
+        source_path,
+        [section],
+        name,
+        workspace,
+        stem,
+        output_name=name,
+    )
     return _write_manifest(
         result,
         workspace,

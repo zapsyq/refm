@@ -69,10 +69,13 @@ def split(
     label: str,
     output_root: Path,
     stem: str | None = None,
+    output_name: str | None = None,
 ) -> SplitResult:
-    """按段落标签切出音频"""
+    """按段落标签切出音频; output_name 用于单段切分时指定输出名"""
     if not label:
         raise SplitError("标签不能为空")
+    if output_name is not None and not output_name:
+        raise SplitError("输出名称不能为空")
 
     matches = [
         (index, section)
@@ -82,6 +85,8 @@ def split(
     if not matches:
         available = sorted({section.label for section in sections})
         raise SplitError(f"未找到标签: {label}; 可用标签: {', '.join(available)}")
+    if output_name is not None and len(matches) != 1:
+        raise SplitError("输出名称只能用于单段切分")
 
     try:
         audio, sample_rate = decode_audio(path)
@@ -98,7 +103,10 @@ def split(
     output_dir = (output_root / label / stem).resolve() if stem else (
         output_root / label
     ).resolve()
-    names = [f"{label}_{number}" for number in range(1, len(matches) + 1)]
+    if output_name is not None:
+        names = [output_name]
+    else:
+        names = [f"{label}_{number}" for number in range(1, len(matches) + 1)]
     paths = [output_dir / f"{name}.wav" for name in names]
 
     _write_segments(audio, sample_rate, segments, paths)

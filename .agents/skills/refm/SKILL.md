@@ -62,8 +62,8 @@ REFM 处理本地音频，产出调性、BPM、分轨、段落结构、段落音
 2. `bpm(path, engine="librosa", stem="drums")`：保留返回的 `bpm`。
 3. `key(path)`：权重不可用时，按“失败处理”章节询问用户安装或跳过。
 4. `structure(path)`：读取 `sections`，按出现顺序列出标签与起止时间。
-5. 将段落列表提交用户，确认需要分析哪些段落。用户未指定时不得自行选择；同名段落按出现顺序编号（如 chorus_1、chorus_2）。
-6. 对已确认的标签调用 `split(path, label=<label>, stem="other")`。存在多个同名段落时，先列出切出的文件与时间，由用户确认目标后再继续。
+5. 将段落列表提交用户，确认需要分析哪些段落。用户未指定时不得自行选择；同名段落按出现顺序编号（如 chorus_1、chorus_2），编号仅用于展示和选择，非 `label` 参数的值。
+6. 对已确认的标签调用 `split(path, label=<原始标签>, stem="other")`，标签始终使用 structure 返回的值（如 chorus）。标签模式会切出全部同名段落；先列出文件与时间，由用户确认目标后再继续。用户只需其中一段时，可改用区间模式，传入该段起止时间，`name` 使用展示编号（如 chorus_1）。
 7. 按“模型策略”确认权重来源后，调用 `midi(section_path, engine="muscriptor", model="medium", bpm=<bpm>)`；若用户选择 Basic Pitch，则改为 `midi(section_path, engine="basic-pitch", bpm=<bpm>)`。
 8. `chords(midi_path)`。
 9. 返回每个段落的标签、起止时间、音频路径、MIDI 路径、和弦路径、实际模型与音符数。
@@ -100,7 +100,7 @@ REFM 处理本地音频，产出调性、BPM、分轨、段落结构、段落音
 - 输入：本地音频路径；`label` 与 `start`/`end` 二选一；可通过 `stem` 指定分轨。
 - 前置：标签模式依赖 structure 结果；区间模式依赖 BPM 结果。
 - 输出：24-bit WAV 与 manifest。标签模式切出全部匹配段；区间模式将起止时间吸附至最近拍点后切出一段。
-- 区间模式的 `name` 为必填项，用于区分不同区间。
+- 区间模式的 `name` 为必填项，用于区分不同区间；输出为 `sections/<name>/<stem>/<name>.wav`，不再追加序号。
 
 ### midi
 
