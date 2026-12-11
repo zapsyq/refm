@@ -11,6 +11,7 @@ REFM does not host or distribute any model weights. Each weight is obtained as f
 - Basic Pitch: weights are provided with the `basic-pitch` package.
 - S-KEY: weights are provided with the S-KEY package; when the optional `skey` dependency is installed, the package manager obtains them from the upstream S-KEY repository.
 - Demucs, MuScriptor, and Beat This: weights are downloaded by the respective tools from their official sources on first use.
+- pymss: ships only code and a JSON model catalog, no weight files; weights are downloaded by pymss from ModelScope or Hugging Face on first use.
 
 ## S-KEY
 
@@ -29,10 +30,19 @@ REFM does not host or distribute any model weights. Each weight is obtained as f
 ## Demucs
 
 - Code license: MIT License (https://github.com/adefossez/demucs)
-- Weight license: not separately stated; the MIT code license does not necessarily cover the model weights
-- Training data: MUSDB contains research-only data; the 6-source model `htdemucs_6s` was trained on internal Meta data and may be subject to CC BY-NC
+- Weight license: not covered by MIT; the author gives no further statement, so users must assess it themselves
+- Training data: MUSDB18 is restricted to educational and non-commercial use; the models also use other restricted material such as Mixing Secrets
 - Weight source: downloaded by Demucs from the upstream address on first use
-- REFM does not distribute the weights; users download them and assume the licensing risk
+- REFM does not distribute the weights
+
+## pymss
+
+- Code license: MIT License (https://github.com/pymss-project/pymss)
+- Weights: not included; downloaded by pymss from ModelScope or Hugging Face on first use
+- Model matching the Demucs default weights: the local copy is reused, not downloaded through pymss, and comes from the official Demucs release
+- Weight license: set by each hosting page and original author; pymss declares none, typically non-commercial
+- Training data: mostly MUSDB18 or other restricted data
+- REFM only calls pymss; it does not distribute weights or warrant any catalog model's license
 
 ## MuScriptor
 

@@ -11,3 +11,4 @@ class StemResult:
 
     model: str
     stems: dict[str, str]
+    engine: str = "demucs"

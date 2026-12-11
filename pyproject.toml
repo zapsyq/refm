@@ -27,6 +27,7 @@ dependencies = [
     "numpy>=2.0",
     "onnxruntime>=1.17",
     "pretty-midi>=0.2.11",
+    "soundfile>=0.14.0",
 ]
 
 [project.optional-dependencies]
@@ -35,6 +36,9 @@ skey = [
 ]
 muscriptor = [
     "muscriptor>=0.4.0,<0.5",
+]
+pymss = [
+    "pymss>=2.5,<3",
 ]
 
 [project.scripts]

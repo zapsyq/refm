@@ -27,6 +27,7 @@ USAGE = """REFM - Reverse Engineering For Music
       [--engine librosa|muscriptor]
   python -m refm.cli key <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
   python -m refm.cli stems <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
+      [--engine demucs|pymss] [--model NAME]
   python -m refm.cli midi <song.wav|song.mp3|song.m4a|song.flac> [--json] [--workspace DIR]
       [--engine basic-pitch|muscriptor] [--model PATH] [--bpm N]
   python -m refm.cli chords <song.mid> [--json] [--workspace DIR] [--bpm N]
@@ -91,6 +92,7 @@ def _save_stems_result(
 ) -> Path:
     """结果写入 <project>/analysis/stems.json"""
     fields = {
+        "engine": result.engine,
         "model": result.model,
         "stems": result.stems,
     }
@@ -222,34 +224,62 @@ def _run_key(argv: list[str]) -> int:
 
 
 def _run_stems(argv: list[str]) -> int:
-    args = _tool_parser("refm stems", "分离音频的四条分轨").parse_args(argv)
+    parser = _tool_parser("refm stems", "分离音频的四条分轨")
+    parser.add_argument(
+        "--engine",
+        choices=("demucs", "pymss"),
+        default="demucs",
+        help="分轨引擎; pymss 需要可选依赖, 由第三方清单决定模型列表",
+    )
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="pymss 引擎的模型名, 使用 pymss 时必填",
+    )
+    args = parser.parse_args(argv)
 
     from refm.application.errors import AnalysisError, AudioImportError
     from refm.application.importing import import_audio
-    from refm.application.stems import separate_stems
+    from refm.application.stems import REUSED_WEIGHT_NOTE, separate_stems
 
     try:
         record = import_audio(args.path)
         workspace = prepare_project(args.workspace, record)
-        result = separate_stems(record.path, workspace)
+        result = separate_stems(
+            record.path,
+            workspace,
+            engine=args.engine,
+            model=args.model,
+        )
     except (AudioImportError, AnalysisError) as exc:
         print(f"分轨失败: {exc}", file=sys.stderr)
         return 1
 
     result_path = _save_stems_result(result, workspace)
 
+    # pymss 指定的模型与 demucs 默认模型相同时会复用本地权重, 添加提示
+    note = ""
+    if args.engine != result.engine:
+        note = REUSED_WEIGHT_NOTE
+
     if args.json:
         payload = {
             "song_id": record.song_id,
             "path": record.path,
             "model": result.model,
+            "engine": result.engine,
             "stems": result.stems,
             "result_path": str(result_path),
         }
+        if note:
+            payload["note"] = note
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         print(f"歌曲: {record.path}")
+        print(f"引擎: {result.engine}")
         print(f"模型: {result.model}")
+        if note:
+            print(f"说明: {note}")
         for name, path in result.stems.items():
             print(f"{name}: {path}")
         print(f"结果: {result_path}")

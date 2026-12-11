@@ -8,13 +8,13 @@ import sys
 from pathlib import Path
 
 from refm.encoding import utf8_env
+from refm.engines.base import SeparationError, normalize_stems
 
 MODEL = "htdemucs"
-STEM_NAMES = ("vocals", "drums", "bass", "other")
 TIMEOUT_SEC = 3600
 
 
-class DemucsError(Exception):
+class DemucsError(SeparationError):
     """Demucs 分轨失败"""
 
 
@@ -83,10 +83,7 @@ def separate(path: str | Path, output_dir: str | Path) -> dict[str, Path]:
             message += f"\n{detail}"
         raise DemucsError(message)
 
-    # Demucs CLI 输出格式: {output_dir}/{MODEL}/{track}/{stem}.wav
+    # Demucs CLI 输出格式: {output_dir}/{model}/{track}/{stem}.wav
     track_dir = output_dir / MODEL / input_path.stem
-    stems = {name: track_dir / f"{name}.wav" for name in STEM_NAMES}
-    missing = [str(p) for p in stems.values() if not p.is_file()]
-    if missing:
-        raise DemucsError("Demucs 未输出完整分轨: " + ", ".join(missing))
-    return stems
+    stems = {path.stem: path for path in sorted(track_dir.glob("*.wav"))}
+    return normalize_stems(stems, MODEL)

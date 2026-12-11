@@ -87,7 +87,12 @@ REFM 处理本地音频，产出调性、BPM、分轨、段落结构、段落音
 ### stems
 
 - 输入：本地音频路径。
-- 输出：vocals、drums、bass、other 四条 WAV，写入 `stems/`。
+- 输出：vocals、drums、bass、other 四条 WAV，写入 `stems/`；实际引擎与模型写入 `analysis/stems.json`。
+- `engine` 默认为 `demucs`，不接受 `model` 参数；`pymss` 依赖可选组件，仅在用户明确指定时使用，不得因结果异常自行切换。
+- `pymss` 必须指定 `model`，模型名取自用户指定或 pymss 清单，不得猜测。模型与 `demucs` 默认权重相同时复用本地权重，不重复下载；其余模型首次运行需联网下载，调用前应向用户说明。
+- 模型必须输出四条核心分轨；多余轨（如 guitar、piano）一并保存，不参与分析。
+- 更换引擎或模型会覆盖 `stems/` 下的同名分轨，并清理多余轨。
+- 显存不足或模型加载失败时如实报告并停止，不得自行更换模型或引擎。
 
 ### structure
 
@@ -128,7 +133,7 @@ REFM 处理本地音频，产出调性、BPM、分轨、段落结构、段落音
 - MuScriptor 报告输入或参数错误时如实报告，不得切换模型。
 - 用户声明商用、商业安全，或明确排除非商业模型时，使用 Basic Pitch；不得将 MuScriptor 输出用于商业交付。
 - MuScriptor 权重为 CC BY-NC 4.0，仅限非商业用途；Basic Pitch 为 Apache-2.0。安装可选依赖视为接受相应许可。结果中记录实际使用的模型。
-- 分轨使用 Demucs，权重许可需另行确认；`key` 使用 S-KEY，权重仅限非商业研究。
+- 分轨默认使用 Demucs，权重许可需另行确认；`pymss` 模型的权重许可由清单与各托管页面决定，通常仅限非商业用途；`key` 使用 S-KEY，权重仅限非商业研究。
 - 用户明确指定 engine、model、stem 或 BPM 时按用户指定执行；未指定时使用本文默认值。
 
 ## 失败处理

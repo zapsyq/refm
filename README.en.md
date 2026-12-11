@@ -57,7 +57,13 @@ source .venv/bin/activate
 ```
 
 > [!IMPORTANT]
-> `uv.lock` resolves torch from PyPI. If a CUDA build of torch is already installed, use `uv sync --no-install-package torch` to avoid replacing it with the CPU build. For CUDA installation commands, refer to the [PyTorch website](https://pytorch.org/get-started/locally/).
+> `uv.lock` resolves and installs the CPU build of PyTorch. To enable GPU inference, reinstall the matching CUDA build after running `uv sync`:
+>
+> ```bash
+> uv pip install torch torchaudio --torch-backend=auto
+> ```
+>
+> `--torch-backend=auto` selects a compatible PyTorch index based on the installed CUDA driver; a specific backend can be requested explicitly, e.g. `--torch-backend=cu128`. This option is available only in `uv pip`. See the [uv PyTorch integration guide](https://docs.astral.sh/uv/guides/integration/pytorch/#automatic-backend-selection).
 
 ### Full Analysis Example
 
@@ -71,6 +77,19 @@ refm chords "./song/midi/chorus_1.mid"
 ```
 
 `structure` depends on the saved BPM result and all four stems. Sections are written as 24-bit WAV, preserving the original sample rate and channels; `chords` outputs MIDI.
+
+Stem separation uses Demucs by default. Install the optional dependency to switch engines:
+
+```bash
+uv sync --extra pymss          # or pip install "refm[pymss]"
+
+refm stems song.mp3 --engine pymss --model bs_roformer_4stems_ft
+refm stems song.mp3 --engine pymss --model HTDemucs4
+```
+
+pymss ships no weights and requires `--model`. A model identical to the default Demucs weights reuses the local copy without downloading again; other models are downloaded by pymss from ModelScope or Hugging Face on first use, and `REFM_MODEL_DIR` overrides the model cache directory.
+
+A model must produce the four stems (vocals, drums, bass, other) or the run fails. Extra stems (for example guitar or piano) are saved and not analyzed. The engine and model used are written to `analysis/stems.json`.
 
 Run `refm <command> --help` for the parameters of each command.
 
@@ -98,7 +117,7 @@ REFM analyzes only the files specified by the user and does not maintain a song 
 
 | Command | Purpose |
 |---|---|
-| `stems` | Four-stem separation: drums / vocals / other / bass |
+| `stems` | Four-stem separation: drums / vocals / other / bass; `--engine` selects demucs or pymss |
 | `bpm` | BPM and beats |
 | `key` | Key detection |
 | `structure` | Song structure: intro / verse / chorus / bridge / outro |
@@ -159,12 +178,15 @@ REFM's own code is licensed under the MIT License. Model weights are not distrib
 | Component | License | Purpose |
 |---|---|---|
 | Basic Pitch | Apache-2.0 | MIDI transcription (default) |
-| Demucs | Code MIT; weight license not separately stated | Stem separation |
+| Demucs | Code MIT; weights not covered by MIT | Stem separation (default) |
+| pymss | Code MIT; weights not declared | Stem separation (optional engine) |
 | MuScriptor | Code MIT; weights CC BY-NC 4.0 | MIDI transcription (optional) |
 | S-KEY | Code MIT; weights non-commercial research only | Key detection |
 | Beat This | Code MIT; weights not separately declared | Transitive dependency of MuScriptor |
 
-For commercial use, use Basic Pitch and avoid S-KEY key detection (non-commercial research only) and MuScriptor transcription (CC BY-NC 4.0); verify the license for stem-separation weights yourself. See [THIRD_PARTY_NOTICES.en.md](THIRD_PARTY_NOTICES.en.md) and [DISCLAIMER.en.md](DISCLAIMER.en.md) for the full statements.
+For commercial use, use Basic Pitch and avoid S-KEY key detection (non-commercial research only) and MuScriptor transcription (CC BY-NC 4.0); verify the license for stem-separation weights yourself.
+
+Some pymss catalog models are trained on MUSDB18 or other restricted data and are typically non-commercial. See [THIRD_PARTY_NOTICES.en.md](THIRD_PARTY_NOTICES.en.md) and [DISCLAIMER.en.md](DISCLAIMER.en.md) for the full statements.
 
 ## FAQ
 

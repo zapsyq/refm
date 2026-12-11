@@ -15,7 +15,7 @@ from refm.application.importing import import_audio
 from refm.application.key import estimate_key
 from refm.application.midi import transcribe_audio
 from refm.application.split import split_range, split_sections
-from refm.application.stems import separate_stems
+from refm.application.stems import REUSED_WEIGHT_NOTE, separate_stems
 from refm.application.structure import analyze_structure
 from refm.application.workspace import prepare_project, resolve_workspace
 from refm.contracts.tools import (
@@ -111,21 +111,38 @@ def key(path: str, workspace: str | None = None) -> dict:
 
 
 @mcp.tool(name=STEMS_TOOL.name, title=STEMS_TOOL.title, description=STEMS_TOOL.description)
-def stems(path: str, workspace: str | None = None) -> dict:
+def stems(
+    path: str,
+    engine: Literal["demucs", "pymss"] = "demucs",
+    model: str | None = None,
+    workspace: str | None = None,
+) -> dict:
     """分离音频的四条分轨"""
     try:
         record = import_audio(path)
         workspace_path = prepare_project(workspace, record)
-        result = separate_stems(record.path, workspace_path)
+        result = separate_stems(
+            record.path,
+            workspace_path,
+            engine=engine,
+            model=model,
+        )
     except (AudioImportError, AnalysisError) as exc:
         raise _error(STEMS_TOOL.name, exc) from exc
 
-    return {
+    payload = {
         "song_id": record.song_id,
         "path": record.path,
+        "engine": result.engine,
         "model": result.model,
         "stems": result.stems,
     }
+
+    # pymss 指定的模型与 demucs 默认模型相同时会复用本地权重, 这里说明一下
+    if engine != result.engine:
+        payload["note"] = REUSED_WEIGHT_NOTE
+
+    return payload
 
 
 @mcp.tool(name=MIDI_TOOL.name, title=MIDI_TOOL.title, description=MIDI_TOOL.description)

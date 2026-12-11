@@ -42,7 +42,11 @@ KEY_TOOL = ToolContract(
 STEMS_TOOL = ToolContract(
     name="stems",
     title="分离四条分轨",
-    description="把音频分离成 vocals、drums、bass、other 四条 WAV, 写入工作区。",
+    description=(
+        "把音频分离成 vocals、drums、bass、other 四条 WAV, 写入工作区。"
+        "默认使用 demucs; 引擎可选 pymss（需要可选依赖, 且必须指定模型; "
+        "模型由第三方清单提供, 权重通常仅限非商业用途）。"
+    ),
     effects=ToolEffects(
         reads_source_audio=True,
         writes_artifacts=True,

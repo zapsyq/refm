@@ -20,10 +20,11 @@ Third-party components retain their respective licenses, copyright notices, and 
 
 By installing any optional dependency, you acknowledge that you have read and accepted the license terms of that dependency and its bundled components. Some weights also require separate acceptance on their hosting platform, such as MuScriptor.
 
-REFM does not host or distribute any model weights; see the third-party notices for how each weight is obtained. The main components are:
+REFM does not host or distribute any model weights; how each weight is obtained is subject to the third party's own statement. The main components are:
 
 - **S-KEY**: code is MIT-licensed; the `skey.pt` weights are restricted to non-commercial research use. The weights are provided with the S-KEY package, obtained by the package manager from the upstream repository when the optional `skey` dependency is installed; REFM does not separately distribute them.
-- **Demucs**: code is MIT-licensed; the weight license is not separately stated and some weights may be non-commercial only. Weights are downloaded by Demucs on first use; REFM does not distribute them.
+- **Demucs**: code is MIT-licensed; the weights are not covered by MIT and the author gives no further statement, so assess it yourself; weights are downloaded by Demucs on first use; REFM does not distribute them.
+- **pymss**: code is MIT-licensed; no weights are included; some catalog models are trained on MUSDB18 or other restricted data, typically non-commercial; a model identical to the Demucs default weights reuses the local copy, and other models are downloaded by pymss on first use; REFM does not distribute the weights.
 - **Basic Pitch**: code and model weights are Apache-2.0; weights are provided with the `basic-pitch` package; REFM does not separately distribute them.
 - **MuScriptor**: code is MIT-licensed; weights are CC BY-NC 4.0, non-commercial use only, require license acceptance on Hugging Face, and are downloaded by MuScriptor; REFM does not distribute them.
 - **Beat This**: code is MIT-licensed; weights are not separately declared and are used under the project's MIT license; training data includes copyrighted or restrictively licensed material; weights are downloaded by Beat This; REFM does not distribute them. Beat This is a transitive dependency of MuScriptor, used for beat detection.

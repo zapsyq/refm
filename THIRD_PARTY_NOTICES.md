@@ -11,6 +11,7 @@ REFM 不托管、不分发任何模型权重。各权重的获取方式如下：
 - Basic Pitch：权重随 `basic-pitch` 包提供。
 - S-KEY：权重随 S-KEY 包提供；安装 `skey` 可选依赖时，由包管理器从 S-KEY 上游仓库获取。
 - Demucs、MuScriptor、Beat This：权重由各自工具在首次运行时从其官方地址下载。
+- pymss：仅含代码与模型清单，不含权重；权重由 pymss 首次运行时从 ModelScope 或 Hugging Face 下载。
 
 ## S-KEY
 
@@ -29,10 +30,19 @@ REFM 不托管、不分发任何模型权重。各权重的获取方式如下：
 ## Demucs
 
 - 代码许可：MIT License（https://github.com/adefossez/demucs）
-- 权重许可：未单独说明；MIT 代码许可不一定覆盖模型权重
-- 训练数据：MUSDB 含仅限研究用途的数据；6 源模型 `htdemucs_6s` 训练于 Meta 内部数据，可能适用 CC BY-NC
+- 权重许可：不在 MIT 范围内，作者未说明适用范围，使用者自行评估
+- 训练数据：MUSDB18 仅限教育与非商业用途；另含 Mixing Secrets 等其他受限素材
 - 权重获取：由 Demucs 在首次运行时从上游地址下载
-- REFM 不分发权重；用户自行下载并承担许可风险
+- REFM 不分发权重
+
+## pymss
+
+- 代码许可：MIT License（https://github.com/pymss-project/pymss）
+- 权重：不含，首次运行时由 pymss 从 ModelScope 或 Hugging Face 下载
+- 与 Demucs 默认权重相同的模型：复用本地文件，不经 pymss 下载，来源为 Demucs 官方发布
+- 权重许可：由各托管页面和原始作者决定，pymss 未声明，通常仅限非商业用途
+- 训练数据：多为 MUSDB18 等受限数据
+- REFM 仅调用 pymss，不分发权重，不对许可作担保
 
 ## MuScriptor
 

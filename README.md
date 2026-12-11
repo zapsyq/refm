@@ -57,7 +57,13 @@ source .venv/bin/activate
 ```
 
 > [!IMPORTANT]
-> `uv.lock` 按 PyPI 的 torch 解析。若已安装 CUDA 版 torch，请使用 `uv sync --no-install-package torch`，避免被替换为 CPU 版。CUDA 版安装命令以 [PyTorch 官网](https://pytorch.org/get-started/locally/) 为准。
+> `uv.lock` 解析并安装的是 PyTorch 的 CPU 构建。如需启用 GPU 推理，应在执行 `uv sync` 后重新安装对应的 CUDA 构建：
+>
+> ```bash
+> uv pip install torch torchaudio --torch-backend=auto
+> ```
+>
+> `--torch-backend=auto` 依据本机 CUDA 驱动选择兼容的 PyTorch 索引；亦可显式指定，例如 `--torch-backend=cu128`。该参数仅适用于 `uv pip`。详见 [uv 官方 PyTorch 集成指南](https://docs.astral.sh/uv/guides/integration/pytorch/#automatic-backend-selection)。
 
 ### 完整分析示例
 
@@ -71,6 +77,19 @@ refm chords "./song/midi/chorus_1.mid"
 ```
 
 `structure` 依赖已保存的 BPM 结果与四条分轨。切分结果以 24-bit WAV 输出，保留原始采样率与声道；`chords` 输出 MIDI。
+
+分轨默认使用 Demucs。安装可选依赖后可以切换引擎：
+
+```bash
+uv sync --extra pymss          # 或 pip install "refm[pymss]"
+
+refm stems song.mp3 --engine pymss --model bs_roformer_4stems_ft
+refm stems song.mp3 --engine pymss --model HTDemucs4
+```
+
+pymss 不含权重，必须指定 `--model`。指定的模型与 demucs 默认权重相同时，复用本地权重，不重复下载；其余模型由 pymss 首次运行时从 ModelScope 或 Hugging Face 下载，`REFM_MODEL_DIR` 可指定缓存目录。
+
+模型须输出 vocals、drums、bass、other 四轨，缺轨即报错。多余轨（如 guitar、piano）保存但不分析。实际引擎与模型写入 `analysis/stems.json`。
 
 各命令参数见 `refm <command> --help`。
 
@@ -98,7 +117,7 @@ REFM 仅分析用户指定的文件，不维护歌曲库。每首歌曲的产物
 
 | 命令 | 作用 |
 |---|---|
-| `stems` | 四轨分离：drums / vocals / other / bass |
+| `stems` | 四轨分离：drums / vocals / other / bass；`--engine` 可选 demucs 或 pymss |
 | `bpm` | BPM 和拍点 |
 | `key` | 调性 |
 | `structure` | 段落结构：intro / verse / chorus / bridge / outro |
@@ -159,12 +178,15 @@ REFM 代码采用 MIT License。模型权重不由本项目分发。
 | 组件 | 许可 | 用途 |
 |---|---|---|
 | Basic Pitch | Apache-2.0 | MIDI 转谱（默认） |
-| Demucs | 代码 MIT，权重许可未明确 | 分轨 |
+| Demucs | 代码 MIT，权重不在 MIT 范围 | 分轨（默认） |
+| pymss | 代码 MIT，权重许可未声明 | 分轨（可选引擎） |
 | MuScriptor | 代码 MIT，权重 CC BY-NC 4.0 | MIDI 转谱（可选） |
 | S-KEY | 代码 MIT，权重仅限非商业研究 | 调性 |
 | Beat This | 代码 MIT，权重未单独声明 | MuScriptor 传递依赖 |
 
-商用场景请使用 Basic Pitch，并避免使用 S-KEY 调性（仅限非商业研究）与 MuScriptor 转谱（CC BY-NC 4.0）；分轨权重的许可需自行确认。完整声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [DISCLAIMER.md](DISCLAIMER.md)。
+商用场景请使用 Basic Pitch，并避免使用 S-KEY 调性（仅限非商业研究）与 MuScriptor 转谱（CC BY-NC 4.0）；分轨权重的许可需自行确认。
+
+pymss 清单内部分模型基于 MUSDB18 等受限数据训练，通常仅限非商业用途。完整声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [DISCLAIMER.md](DISCLAIMER.md)。
 
 ## FAQ
 
