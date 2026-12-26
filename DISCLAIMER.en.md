@@ -4,7 +4,7 @@
 
 ## Lawful Use
 
-REFM is intended solely for local analysis of audio that you have the right to process. You are responsible for obtaining any necessary authorization for audio, samples, recordings, and other materials, and for complying with applicable copyright, contractual, and local laws.
+REFM is intended solely for local analysis of audio that you have the right to process, and for generating songs through a third-party API. You are responsible for obtaining any necessary authorization for audio, samples, recordings, and other materials, and for complying with applicable copyright, contractual, and local laws.
 
 REFM does not support or assist in circumventing DRM, license checks, or other technical protection measures, and must not be used for unauthorized reproduction or distribution of copyrighted works.
 
@@ -28,6 +28,8 @@ REFM does not host or distribute any model weights; how each weight is obtained 
 - **Basic Pitch**: code and model weights are Apache-2.0; weights are provided with the `basic-pitch` package; REFM does not separately distribute them.
 - **MuScriptor**: code is MIT-licensed; weights are CC BY-NC 4.0, non-commercial use only, require license acceptance on Hugging Face, and are downloaded by MuScriptor; REFM does not distribute them.
 - **Beat This**: code is MIT-licensed; weights are not separately declared and are used under the project's MIT license; training data includes copyrighted or restrictively licensed material; weights are downloaded by Beat This; REFM does not distribute them. Beat This is a transitive dependency of MuScriptor, used for beat detection.
+
+The default `ace` engine of `generate` connects to a local ACE Music service; ACE Music V1 Flash is a separate program installed by the user and subject to its community license, and is not distributed by REFM. The `mureka` engine and `remix` create songs through the Mureka API, and melody-based generation or remix uploads the melody file or source audio to Mureka; no model weights are distributed with REFM for this feature. Use of the service is subject to Mureka's terms of service, billing rules, and content policies, and rights and responsibilities for generated content are determined between you and Mureka.
 
 ## Disclaimer and Limitation of Liability
 

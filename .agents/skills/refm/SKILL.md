@@ -1,13 +1,13 @@
 ---
 name: refm
-description: 使用 REFM 分析本地歌曲的调性、BPM、分轨与段落结构，并对指定段落生成 MIDI 与和弦。适用于需要分析某首歌曲指定段落的和弦或 MIDI 的场景；不适用于通用 MIDI 编辑、乐谱记谱及与本地音频无关的任务。
+description: 使用 REFM 分析本地歌曲的调性、BPM、分轨与段落结构，并对指定段落生成 MIDI 与和弦，以及通过本机 ACE Music 服务或 Mureka API 生成歌曲或 Remix。适用于需要分析某首歌曲指定段落的和弦或 MIDI，或按提示词、旋律生成歌曲及 Remix 的场景；不适用于通用 MIDI 编辑、乐谱记谱及与本地音频无关的任务。
 metadata:
-  version: "5"
+  version: "10"
 ---
 
 # REFM
 
-REFM 处理本地音频，产出调性、BPM、分轨、段落结构、段落音频、段落 MIDI 与段落和弦。默认工作流以单曲的指定段落为分析单元，全部产物写入该曲的项目目录（`<workspace>`）。
+REFM 处理本地音频，产出调性、BPM、分轨、段落结构、段落音频、段落 MIDI 与段落和弦，也可通过本机 ACE Music 服务或 Mureka API 生成歌曲。默认工作流以单曲的指定段落为分析单元，全部分析产物写入该曲的项目目录（`<workspace>`）；生成的歌曲写入调用时指定的输出目录。
 
 默认工作流仅处理段落，不生成整曲 MIDI 或整曲和弦。
 
@@ -26,6 +26,12 @@ REFM 处理本地音频，产出调性、BPM、分轨、段落结构、段落音
 | 段落音频（指定区间） | `bpm(stem="drums")` → `split(start=..., end=..., name=..., stem=...)` |
 | 段落 MIDI | 段落音频 → `midi` |
 | 段落和弦 | 段落音频 → `midi` → `chords` |
+| 生成歌曲 | `generate(prompt=..., output_dir=...)` |
+| 生成后分析 | `generate(...)` → 按“完整分析”流程依次调用 `stems`、`bpm(stem="drums")`、`key`、`structure` |
+| 旋律/MIDI 生成整首歌 | `generate(prompt=..., lyrics=..., melody=..., engine="mureka", output_dir=...)` |
+| 续查已有生成或 Remix 任务 | `generate(task_id=..., output_dir=...)` |
+| Remix 歌曲 | `remix(source=..., prompt=..., output_dir=...)` |
+| 安装 ACE Music（Windows） | 说明安装内容与环境要求，经用户明确同意后运行终端命令 `refm setup ace --yes` |
 
 `midi` 可接受原曲、分轨或段落音频作为输入；完整分析仅对用户确认的段落调用 `midi` 与 `chords`。
 
@@ -45,6 +51,8 @@ REFM 处理本地音频，产出调性、BPM、分轨、段落结构、段落音
 
 `<workspace>` 是该曲的项目目录，而非 `song_id`。工具自动创建 `project.json` 并复制原曲。段落音频采用 24-bit WAV，保留原始采样率与声道。
 
+`generate` 与 `remix` 的输出位于 `<output_dir>/<task_id>/`，包含 `song_<n>.<ext>` 与 `generation.json`，不在 `<workspace>` 内。生成工具本身不做分析；需要分析时，按“完整分析”流程对下载的歌曲显式指定 `<workspace>` 并调用其他分析工具。
+
 ## 公共前置条件
 
 - 输入音频必须可由 PyAV 解码，常见格式包括 wav、mp3、m4a、flac。
@@ -54,6 +62,7 @@ REFM 处理本地音频，产出调性、BPM、分轨、段落结构、段落音
 - 项目内已有完整分轨、BPM 或结构结果时直接复用，不重复执行；所有结果必须来自同一项目目录。
 - 全部产物写入 `<workspace>`。每首歌曲在智能体工作目录下使用一个以曲名命名的子目录，并在所有调用中作为 `workspace` 传入；即使仅分析一首歌曲也应如此。
 - 必须显式传入 `<workspace>`，不得依赖工具默认值；MCP 服务进程的当前目录不可控。若输入文件已属于某个项目，应复用该项目，不得新建同名目录。
+- `generate` 默认使用 `ace` 引擎，需要本机已安装 ACE Music；REFM 在服务未运行时自动执行 `acemusic service start`，操作结束后自动关闭由本次调用启动的服务，已有运行中的服务则复用且不关闭。`mureka` 引擎需要环境变量 `MUREKA_API_KEY` 与网络访问，请求发送至 Mureka API 并按生成数量计费。`melody`（旋律/MIDI 生成整首歌）与 `remix` 会上传旋律文件或源音频到 Mureka，调用前应向用户说明。
 
 ## 完整分析
 
@@ -93,6 +102,29 @@ REFM 处理本地音频，产出调性、BPM、分轨、段落结构、段落音
 - 模型必须输出四条核心分轨；多余轨（如 guitar、piano）一并保存，不参与分析。
 - 更换引擎或模型会覆盖 `stems/` 下的同名分轨，并清理多余轨。
 - 显存不足或模型加载失败时如实报告并停止，不得自行更换模型或引擎。
+
+### generate
+
+- 输入：输出目录 `output_dir` 必填；`prompt` 在提示词生成时必填（`ace` 最长 2000 字符，`mureka` 最长 2000 字符），在 `mureka` 提供 `lyrics`/`melody` 或使用 `task_id` 时可空。可选 `engine`、`model`、`lyrics`、`styles`、`n`、`duration`、`seed`、`format`、`melody`、`task_id`、`timeout`。
+- 仅在用户明确要求生成歌曲时调用。`engine` 默认为 `ace`；仅在用户明确指定或同意时使用 `mureka`，调用前说明请求将发送至 Mureka 并计费。
+- `ace` 引擎连接本机 ACE Music 服务，默认模型 `ace-music-v1-flash`，可选 `ace-step-1.5`、`yue2`、`ace-step-1.0`；切换模型会重启 ACE Music 服务并修改其保存的模型设置，目标模型未安装时 REFM 会自动调用 `acemusic setup`/`download` 下载并安装（可能需下载数 GB，调用前应向用户说明磁盘空间与网络需求），服务启动失败且缺少目标模型时同样先自动安装再重试启动。REFM 会自动启动未运行的服务并在操作结束后关闭由本次调用启动的服务（已有运行中的服务复用且不关闭）；`ACEMUSIC_URL` 指定外部服务时不自动启停，也不自动安装模型。找不到 `acemusic` 可执行文件（可用 `ACEMUSIC_BIN` 指定）时，向用户说明 Windows 可通过 `refm setup ace` 安装官方 ACE Music CLI、Python 环境与默认模型权重（约需 13 GB 以上磁盘空间与网络连接；安装内容与模型受各自许可约束），经用户明确同意后运行终端命令 `refm setup ace --yes`，安装成功后重新调用 `generate`；用户未同意、非 Windows 平台或安装失败时如实报告并停止，不得自动切换引擎。需要查看服务当前模型与已安装模型时，可在终端运行 `refm generate --list-models`（`--engine mureka --list-models` 列出 Mureka 模型）。
+- `mureka` 引擎需要 `MUREKA_API_KEY`，缺少时停止，不得询问用户在对话中提供密钥。
+- `styles` 为风格列表，`ace` 会将其以逗号拼接到 caption 前，`mureka` 仅接受内置风格：`pop`、`rock`、`jazz`、`r&b`、`edm`、`ambient`、`folk`、`latin`、`k-pop`、`j-pop`、`house`、`gospel`、`lo-fi`。`mureka` 的 `styles` 不能与 `lyrics` 或 `melody` 同时使用。
+- `lyrics` 两个引擎均支持；`mureka` 只提供 `lyrics` 时走歌词生成歌曲接口（`prompt` 可空，最长 1024 字符）。`melody` 仅 `mureka` 支持：上传旋律音频（mp3/m4a，5–60 秒）或 MIDI（建议 MIDI，最大 10 MB）并按旋律生成整首歌，必须同时提供 `lyrics`，不能与 `styles` 或 `duration` 同时使用，`mureka-o2` 不支持旋律输入。
+- `seed` 仅 `ace` 支持；`model` 两个引擎均支持：`ace` 默认 `ace-music-v1-flash`，可选 `ace-step-1.5`、`yue2`、`ace-step-1.0`；`mureka` 默认 `auto`，可选 `mureka-7.6`、`mureka-o2`、`mureka-8`、`mureka-9`、`mureka-9.5`。引擎不支持的字段会直接报错，不得拆分请求绕过限制。
+- `n` 为 1–3；`duration` 为秒，`ace` 按模型限制：`ace-music-v1-flash` 1–600、`ace-step-1.5` 10–600、`yue2` 1–360、`ace-step-1.0` 10–240；`mureka` 为 120–300 且仅支持 `mureka-9.5`。
+- `format` 默认为 `wav`，可选 `wav`、`flac`、`mp3`。工具轮询至完成后下载音频，返回本地路径、`task_id` 与元数据路径；`generation.json` 记录引擎、模型、请求参数与歌曲信息。
+- `task_id` 用于续查已有任务（ACE 会话 ID 或 Mureka 任务 ID）并下载结果，不重新提交、不重复计费。输出目录已有 `generation.json` 时自动识别引擎；否则 `engine` 默认 `ace`，Mureka 任务需显式传 `engine="mureka"`（Remix 任务的 `task_id` 同样通过此方式续查）。
+- 生成完成后如需分析，按“完整分析”流程依次调用 `stems` → `bpm(stem="drums")` → `key` → `structure`，并为分析显式指定 `<workspace>`；`generate` 工具本身不做分析。
+- 超时或任务失败时报告 `task_id`（或会话 ID）与原因，不自动重新提交；可询问用户是否稍后用 `task_id` 续查或重新生成。
+
+### remix
+
+- 输入：源音频 `source`（mp3/m4a）、提示词 `prompt`（必填，最长 1024 字符）、输出目录 `output_dir`；可选 `lyrics`（最长 5000 字符）、`model`、`n`、`format`、`timeout`。
+- 仅使用 Mureka 云端 API，需要 `MUREKA_API_KEY`；上传源音频到 Mureka 并按生成数量计费，调用前说明。
+- `model` 可选 `mureka-8`（音频 10–350 秒，不支持纯人声、纯伴奏或纯音乐）与 `mureka-9.5`（10–480 秒，支持纯人声、伴奏、纯音乐）。
+- `n` 为 1–3；`format` 默认为 `wav`；下载结果可按“完整分析”流程单独分析。
+- 返回 `task_id`、歌曲路径与元数据路径；超时或失败时报告 `task_id` 与原因，不自动重新提交。
 
 ### structure
 
@@ -134,6 +166,7 @@ REFM 处理本地音频，产出调性、BPM、分轨、段落结构、段落音
 - 用户声明商用、商业安全，或明确排除非商业模型时，使用 Basic Pitch；不得将 MuScriptor 输出用于商业交付。
 - MuScriptor 权重为 CC BY-NC 4.0，仅限非商业用途；Basic Pitch 为 Apache-2.0。安装可选依赖视为接受相应许可。结果中记录实际使用的模型。
 - 分轨默认使用 Demucs，权重许可需另行确认；`pymss` 模型的权重许可由清单与各托管页面决定，通常仅限非商业用途；`key` 使用 S-KEY，权重仅限非商业研究。
+- `generate` 的 `ace` 引擎连接本机 ACE Music 服务，ACE Music 为独立程序，其模型受各自许可约束，REFM 不分发；`mureka` 引擎与 `remix` 调用 Mureka 云端服务，不随 REFM 分发模型权重，使用须遵守 Mureka 服务条款与计费规则。
 - 用户明确指定 engine、model、stem 或 BPM 时按用户指定执行；未指定时使用本文默认值。
 
 ## 失败处理
@@ -146,6 +179,12 @@ REFM 处理本地音频，产出调性、BPM、分轨、段落结构、段落音
 - `bpm` 使用 `muscriptor` 引擎但缺少可选依赖：报告并询问是否安装，不得自动切换引擎。
 - `medium` 权重缺失或不可用：按“模型策略”立即停止并询问，不得自行排查。
 - `midi` 调用超时或失败：报告实际等待时间与错误，询问用户是否重试、更换权重或改用 Basic Pitch；不得静默重复调用。
+- `generate` 使用 `ace` 引擎但找不到 `acemusic` 可执行文件：向用户说明 Windows 可通过 `refm setup ace` 安装官方 ACE Music CLI、Python 环境与默认模型权重（约需 13 GB 以上磁盘空间与网络连接；安装内容与模型受各自许可约束），经用户明确同意后运行 `refm setup ace --yes`，安装成功后重新调用 `generate`；用户未同意、非 Windows 平台或安装失败时报告错误并停止，不得自动切换引擎。
+- `generate` 使用 `ace` 引擎但服务自动启动失败（非缺少可执行文件或目标模型所致）：报告错误并停止，不得自行重启用户的服务或自动切换引擎。
+- `generate` 使用 `ace` 引擎但目标模型自动安装失败，或服务由命令行参数锁定模型：如实报告并停止，不得自行重启用户的服务或切换引擎。
+- `generate` 使用 `mureka` 引擎但缺少 `MUREKA_API_KEY`：报告缺少该环境变量并停止，不得要求用户在对话中提供密钥。
+- `generate` 超时或任务失败：报告 `task_id`（或会话 ID）、状态与失败原因，询问用户是否稍后用 `generate(task_id=...)` 续查或重新生成；不得静默重新提交。
+- `remix` 缺少 `MUREKA_API_KEY`、未指定 `prompt` 或源音频不符合模型要求：如实报告并停止，不得改用其他引擎或自行裁剪音频。
 - `chords` 不支持选轨：用户需要单条乐器时，返回 `midi` 生成的 MIDI，不拆轨、不量化。
 - `chords` 结果异常（例如整段被压缩为一两个长块）：如实报告；后续方案仅限 REFM 已有工具（更换音源、段落或重新执行），经用户选择后再执行。
 - 分轨缺少所需信息（例如 `other` 轨缺少人声或贝斯）：报告限制，询问是否更换音源，不得自行补偿。

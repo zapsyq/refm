@@ -8,7 +8,7 @@
 
 [![Python](https://img.shields.io/badge/python-3.11-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-f4c430?style=flat-square)](LICENSE)
-[![MCP](https://img.shields.io/badge/MCP-7_tools-5c4ee5?style=flat-square)](#mcp)
+[![MCP](https://img.shields.io/badge/MCP-9_tools-5c4ee5?style=flat-square)](#mcp)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey?style=flat-square)](#requirements)
 
 </div>
@@ -17,7 +17,7 @@
 
 ---
 
-REFM is a local, single-song music reverse-engineering tool. It separates audio into stems, analyzes BPM, beats, and song structure, splits audio by section, and performs MIDI transcription and chord quantization on selected sections. All analysis runs on the local machine. Both a command-line interface and an MCP interface are provided.
+REFM is a local, single-song music reverse-engineering tool. It separates audio into stems, analyzes BPM, beats, and song structure, splits audio by section, and performs MIDI transcription and chord quantization on selected sections. All analysis runs on the local machine. Both a command-line interface and an MCP interface are provided. Songs can optionally be generated through a local ACE Music service or the Mureka API, and generated audio can be used directly as analysis input.
 
 > [!NOTE]
 > The project is in an early stage (0.1.x); commands and outputs may change.
@@ -91,6 +91,61 @@ pymss ships no weights and requires `--model`. A model identical to the default 
 
 A model must produce the four stems (vocals, drums, bass, other) or the run fails. Extra stems (for example guitar or piano) are saved and not analyzed. The engine and model used are written to `analysis/stems.json`.
 
+### Song Generation
+
+`generate` provides a unified generation interface with `--engine` selecting the engine; `remix` uses Mureka to remix existing audio. Audio is downloaded to `<output>/<task_id>/song_<n>.<ext>`, and `generation.json` is written alongside it.
+
+| Engine | Description | Models |
+|---|---|---|
+| `ace` (default) | Connects to a local ACE Music service (HTTP API, `http://127.0.0.1:23765`) | `ace-music-v1-flash` (default), `ace-step-1.5`, `yue2`, `ace-step-1.0` |
+| `mureka` | Calls the [Mureka API](https://platform.mureka.cn/docs/api/operations/post-v1-song-easy-generate.html) | `auto`, `mureka-7.6`, `mureka-o2`, `mureka-8`, `mureka-9`, `mureka-9.5` |
+
+ACE Music V1 Flash is a separate program and must be installed. On Windows, run `refm setup ace` to install it automatically: it downloads the official `acemusic-windows-amd64.zip`, verifies its SHA-256, installs `acemusic.exe` to `%USERPROFILE%\.local\bin` (override with `ACEMUSIC_INSTALL_DIR`), and runs `acemusic setup` and `acemusic download` to prepare the Python environment and model weights (requires about 13 GB of disk space and a network connection; `--yes` skips confirmation and `--json` prints the result). On other platforms, follow the official ACE Music installation instructions for now.
+
+When the `ace` engine is used, REFM probes `127.0.0.1:23765–23784`: an already running service is reused as-is; if none is running, REFM runs `acemusic service start` automatically and stops the service it started when the operation finishes (a service that was already running is left untouched). If `acemusic` is not on PATH or in the desktop install directory, set `ACEMUSIC_BIN` to the executable; `ACEMUSIC_URL` points to an existing service (disabling auto-start and automatic model installation). The `mureka` engine requires the `MUREKA_API_KEY` environment variable, and `MUREKA_BASE_URL` overrides the default `https://api.mureka.cn`.
+
+When switching models, `ace` uses the ACE Music settings API and waits for its service to restart; if the target model is not installed, it automatically runs `acemusic setup`/`download` to download and install it (which may require several GB of disk space and network access); if the service fails to start and the target model is missing, REFM installs the model first and retries startup. A service whose model was fixed by command-line flags cannot be switched through the API. Without `--model`, `ace-music-v1-flash` is used. `refm generate --list-models` reads the current model and installation status from the ACE Music service (also starting and stopping it automatically when needed); `--engine mureka --list-models` lists the models supported by Mureka.
+
+```bash
+# Local ACE Music V1 Flash (default engine)
+refm generate "sunset synthwave, female vocal" --styles edm --n 1 --output ./generated
+
+# Mureka cloud
+export MUREKA_API_KEY=...
+refm generate "sunset synthwave, female vocal" --engine mureka --model mureka-9 --styles pop,edm --output ./generated
+
+# Show the current ACE Music model and installed models
+refm generate --list-models
+
+# Generate a full song from a melody or MIDI (Mureka, lyrics required)
+refm generate --engine mureka --melody melody.mid --lyrics-file lyrics.txt --output ./generated
+
+# Resume an existing task and download the result without resubmitting
+refm generate --task-id <task_id> --output ./generated
+
+# Remix existing audio (Mureka)
+refm remix song.mp3 --prompt "jazz piano version" --model mureka-9.5 --output ./generated
+
+# First-time ACE Music installation on Windows (official CLI, Python environment, and model weights)
+refm setup ace
+```
+
+- `prompt` is the generation prompt, up to 2000 characters; `ace` uses it directly as the caption and prepends `styles` to the caption, comma-separated. Prompt-only generation on `mureka` requires `prompt`; when `--lyrics` or `--melody` is provided, the lyric-based song generation endpoint is used and `prompt` is optional (up to 1024 characters).
+- `--lyrics` or `--lyrics-file` supplies lyrics, supported by both `ace` and `mureka`. Supplying lyrics alone on `mureka` uses lyric-based song generation; `--melody` requires lyrics as well.
+- `--melody` uploads a melody audio file (mp3/m4a, 5–60 seconds) or MIDI (MIDI is recommended by Mureka) and generates a full song; `mureka` only (up to 10 MB). It cannot be combined with `--styles` or `--duration`, and `mureka-o2` does not support melody input.
+- `--styles` is a comma-separated style list; `ace` accepts any text, while `mureka` accepts only `pop`, `rock`, `jazz`, `r&b`, `edm`, `ambient`, `folk`, `latin`, `k-pop`, `j-pop`, `house`, `gospel`, and `lo-fi`, and it cannot be combined with `--lyrics` or `--melody`.
+- `--model` selects the generation model: `ace` defaults to `ace-music-v1-flash` and also accepts `ace-step-1.5`, `yue2`, and `ace-step-1.0`; `mureka` defaults to `auto` and also accepts `mureka-7.6`, `mureka-o2`, `mureka-8`, `mureka-9`, and `mureka-9.5`. `remix` accepts `mureka-8` (10–350 seconds, no vocals-only, instrumental-only, or pure-music input) and `mureka-9.5` (10–480 seconds).
+- `--n` is the number of songs (1–3); `--duration` is the target length in seconds. For `ace` the range depends on the model: `ace-music-v1-flash` 1–600, `ace-step-1.5` 10–600, `yue2` 1–360, `ace-step-1.0` 10–240; for `mureka` it is 120–300 and requires `mureka-9.5`.
+- `--seed` is the random seed, supported only by `ace`.
+- `--format` defaults to `wav` and accepts `wav`, `flac`, or `mp3`; `--timeout` sets the completion timeout in seconds (default 900).
+- `--task-id` resumes an existing task and downloads its result without resubmitting or charging again; use an ACE session ID for `ace` or a Mureka task ID for `mureka`. If the output directory already contains `generation.json`, the engine is detected from it; otherwise `ace` is the default, so pass `--engine mureka` for Mureka tasks.
+- Generation commands only generate and download audio; analyze downloaded audio separately with `stems`, `bpm`, `key`, and `structure`.
+- Fields an engine does not support fail with an error instead of being ignored.
+
+`remix` first uploads the audio (mp3/m4a) to Mureka, then remixes it using the required `--prompt` (up to 1024 characters) and optional `--lyrics`; it also supports `--model`, `--n`, `--format`, `--output`, `--timeout`, and `--json`. The returned `task_id` can be resumed with `generate --task-id`.
+
+The `ace` engine generates locally without uploading prompts; the `mureka` engine sends prompts and parameters to Mureka and is billed per generated song; `--melody` and `remix` also upload the melody file or source audio to Mureka.
+
 Run `refm <command> --help` for the parameters of each command.
 
 ## How It Works
@@ -124,10 +179,13 @@ REFM analyzes only the files specified by the user and does not maintain a song 
 | `split` | Split audio by section label or time range |
 | `midi` | Audio-to-MIDI transcription |
 | `chords` | Quantize MIDI into sustained chords |
+| `generate` | Generate and download songs through ACE Music or Mureka; supports resume, melody/MIDI-to-song, and automatic analysis |
+| `remix` | Remix existing audio through Mureka |
+| `setup` | Install the ACE Music local generation environment (`setup ace` on Windows for now) |
 
 ## MCP
 
-The server entry point is `python -m refm.server`, providing seven tools: `bpm`, `key`, `stems`, `midi`, `chords`, `structure`, and `split`.
+The server entry point is `python -m refm.server`, providing nine tools: `bpm`, `key`, `stems`, `midi`, `chords`, `structure`, `split`, `generate`, and `remix`.
 
 ### Claude Code
 
@@ -188,6 +246,8 @@ For commercial use, use Basic Pitch and avoid S-KEY key detection (non-commercia
 
 Some pymss catalog models are trained on MUSDB18 or other restricted data and are typically non-commercial. See [THIRD_PARTY_NOTICES.en.md](THIRD_PARTY_NOTICES.en.md) and [DISCLAIMER.en.md](DISCLAIMER.en.md) for the full statements.
 
+The `ace` engine of `generate` connects to a local ACE Music service; ACE Music V1 Flash is a separate program subject to its community license and is not distributed by REFM. The `mureka` engine and `remix` call the hosted Mureka API; no model weights are distributed with REFM for this feature, and use is subject to Mureka's terms of service and billing.
+
 ## FAQ
 
 <details>
@@ -200,7 +260,7 @@ No. CPU is used when no GPU is detected, but stem separation and transcription w
 <details>
 <summary><strong>Is my audio uploaded?</strong></summary>
 
-No. All analysis runs locally; model weights are downloaded from official sources by the respective tools, and the downloads do not include audio.
+No. All analysis runs locally; model weights are downloaded from official sources by the respective tools, and the downloads do not include audio. `generate` uses the local ACE Music service by default and does not access the network; only `--engine mureka` sends prompts and generation parameters to the Mureka API, and `--melody` uploads the melody file while `remix` uploads the source audio.
 
 </details>
 

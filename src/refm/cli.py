@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -13,6 +14,7 @@ from pathlib import Path
 from refm import __version__
 from refm.application.analysis import save_analysis
 from refm.application.workspace import prepare_project, resolve_workspace
+from refm.domain.generation import GenerationResult
 from refm.domain.key import KeyResult
 from refm.domain.midi import MidiResult
 from refm.domain.stems import StemResult
@@ -36,6 +38,15 @@ USAGE = """REFM - Reverse Engineering For Music
       [--stem STEM] [--json] [--workspace DIR]
   python -m refm.cli split <song.wav|song.mp3|song.m4a|song.flac> --start TIME --end TIME --name NAME
       [--stem STEM] [--json] [--workspace DIR]
+  python -m refm.cli generate [prompt] [--engine ace|mureka] [--model MODEL]
+      [--styles STYLE,...] [--lyrics TEXT | --lyrics-file PATH] [--melody FILE]
+      [--n 1] [--duration SEC] [--seed N] [--format wav|flac|mp3] [--output DIR]
+      [--task-id ID] [--list-models] [--timeout SEC] [--json]
+  python -m refm.cli remix <song.wav|song.mp3|song.m4a|song.flac> --prompt TEXT
+      [--lyrics TEXT | --lyrics-file PATH] [--model mureka-8|mureka-9.5]
+      [--n 1] [--format wav|flac|mp3] [--output DIR]
+      [--timeout SEC] [--json]
+  python -m refm.cli setup ace [--yes] [--json]
   python -m refm.cli mcp
 
 """
@@ -545,6 +556,437 @@ def _run_split(argv: list[str]) -> int:
     return 0
 
 
+def _emit_generation_result(
+    result: GenerationResult,
+    as_json: bool,
+) -> None:
+    """输出生成或 Remix 结果"""
+    if as_json:
+        payload = {
+            "engine": result.engine,
+            "model": result.model,
+            "task_id": result.task_id,
+            "songs": [asdict(song) for song in result.songs],
+            "metadata_path": result.metadata_path,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
+    print(f"引擎: {result.engine}")
+    print(f"模型: {result.model}")
+    print(f"任务: {result.task_id}")
+    print("歌曲:")
+    for song in result.songs:
+        print(f"  {song.path}")
+    print(f"元数据: {result.metadata_path}")
+
+
+def _run_generate(argv: list[str]) -> int:
+    from refm.application.errors import AnalysisError
+    from refm.application.generation import (
+        DEFAULT_TIMEOUT_SEC,
+        ENGINES,
+        FORMATS,
+        generate_song,
+        list_models,
+        resume_generation,
+    )
+    from refm.engines.ace import MODELS as ACE_MODELS
+    from refm.engines.mureka import MODELS as MUREKA_MODELS
+    from refm.engines.mureka import STYLES as MUREKA_STYLES
+
+    parser = argparse.ArgumentParser(
+        prog="refm generate",
+        description="调用本地 ACE Music 服务或 Mureka API 生成歌曲",
+    )
+    parser.add_argument(
+        "prompt",
+        nargs="?",
+        default=None,
+        help="生成提示词, 最长 2000 个字符",
+    )
+    parser.add_argument(
+        "--engine",
+        choices=ENGINES,
+        default=None,
+        help="生成引擎, 默认 ace; 续查时按已有元数据识别",
+    )
+    parser.add_argument(
+        "--model",
+        default=None,
+        help=(
+            "生成模型; ace 可选 " + ", ".join(ACE_MODELS)
+            + "; mureka 可选 " + ", ".join(MUREKA_MODELS)
+        ),
+    )
+    parser.add_argument(
+        "--styles",
+        default=None,
+        help=(
+            "风格, 逗号分隔; ace 并入提示词, mureka 可选值: "
+            + ", ".join(MUREKA_STYLES)
+        ),
+    )
+    parser.add_argument(
+        "--lyrics",
+        default=None,
+        help=(
+            "歌词文本; mureka 提供歌词时走歌词生成歌曲接口, "
+            "配合 --melody 按旋律生成"
+        ),
+    )
+    parser.add_argument(
+        "--lyrics-file",
+        type=Path,
+        default=None,
+        help="从 UTF-8 文件读取歌词",
+    )
+    parser.add_argument(
+        "--melody",
+        default=None,
+        help="旋律音频或 MIDI 文件, 仅 mureka 引擎, 需要同时提供歌词",
+    )
+    parser.add_argument("--n", type=int, default=None, help="生成数量, 1-3, 默认 1")
+    parser.add_argument(
+        "--duration",
+        type=int,
+        default=None,
+        help=(
+            "目标时长(秒); ace 按模型 1-600/10-600/1-360/10-240, "
+            "mureka 为 120-300 且仅 mureka-9.5"
+        ),
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="随机种子, 仅 ace 引擎支持",
+    )
+    parser.add_argument(
+        "--format",
+        dest="format",
+        choices=FORMATS,
+        default="wav",
+        help="下载格式",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="下载目录, 默认在当前目录下创建 generated",
+    )
+    parser.add_argument(
+        "--task-id",
+        default=None,
+        help="续查已有任务并下载结果, 不重新提交生成",
+    )
+    parser.add_argument(
+        "--list-models",
+        action="store_true",
+        help="列出引擎模型及可用状态",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT_SEC,
+        help="等待任务的超时秒数",
+    )
+    parser.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    args = parser.parse_args(argv)
+
+    if args.list_models:
+        if args.task_id is not None:
+            print("--list-models 与 --task-id 不能同时使用", file=sys.stderr)
+            return 2
+        try:
+            payload = list_models(args.engine)
+        except AnalysisError as exc:
+            print(f"查询模型失败: {exc}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"引擎: {payload.get('engine')}")
+            if payload.get("service_url"):
+                print(f"服务: {payload['service_url']}")
+            if payload.get("current"):
+                print(f"当前: {payload['current']}")
+            print("模型:")
+            models = payload.get("models")
+            items = models if isinstance(models, list) else []
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                flags: list[str] = []
+                if item.get("current"):
+                    flags.append("当前")
+                installed = item.get("installed")
+                if installed is True:
+                    flags.append("已安装")
+                elif installed is False:
+                    flags.append("未安装")
+                low = item.get("duration_min")
+                high = item.get("duration_max")
+                if low is not None and high is not None:
+                    flags.append(f"{low}-{high} 秒")
+                suffix = "  " + "  ".join(flags) if flags else ""
+                print(f"  {item.get('model')}{suffix}")
+        return 0
+
+    if args.task_id is not None:
+        conflicts = (
+            (args.prompt is not None, "提示词"),
+            (args.model is not None, "--model"),
+            (args.styles is not None, "--styles"),
+            (
+                args.lyrics is not None or args.lyrics_file is not None,
+                "--lyrics/--lyrics-file",
+            ),
+            (args.melody is not None, "--melody"),
+            (args.n is not None, "--n"),
+            (args.duration is not None, "--duration"),
+            (args.seed is not None, "--seed"),
+        )
+        for provided, label in conflicts:
+            if provided:
+                if label.startswith("--"):
+                    message = f"--task-id 与 {label} 不能同时使用"
+                else:
+                    message = f"--task-id 与{label}不能同时使用"
+                print(message, file=sys.stderr)
+                return 2
+
+    if args.lyrics is not None and args.lyrics_file is not None:
+        print("--lyrics 与 --lyrics-file 不能同时使用", file=sys.stderr)
+        return 2
+
+    styles = None
+    if args.styles is not None:
+        styles = [item.strip() for item in args.styles.split(",") if item.strip()]
+
+    lyrics = args.lyrics
+    if args.lyrics_file is not None:
+        try:
+            lyrics = args.lyrics_file.expanduser().read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            print(f"读取歌词文件失败: {exc}", file=sys.stderr)
+            return 2
+
+    output_dir = args.output if args.output is not None else Path.cwd() / "generated"
+
+    try:
+        if args.task_id is not None:
+            result = resume_generation(
+                args.task_id,
+                output_dir=output_dir,
+                engine=args.engine,
+                format=args.format,
+                timeout=args.timeout,
+            )
+        else:
+            result = generate_song(
+                args.prompt,
+                output_dir=output_dir,
+                engine=args.engine,
+                model=args.model,
+                lyrics=lyrics,
+                styles=styles,
+                n=args.n if args.n is not None else 1,
+                duration=args.duration,
+                seed=args.seed,
+                format=args.format,
+                melody=args.melody,
+                timeout=args.timeout,
+            )
+    except AnalysisError as exc:
+        print(f"生成失败: {exc}", file=sys.stderr)
+        return 1
+
+    _emit_generation_result(result, args.json)
+    return 0
+
+
+def _run_remix(argv: list[str]) -> int:
+    from refm.application.errors import AnalysisError
+    from refm.application.generation import (
+        DEFAULT_TIMEOUT_SEC,
+        FORMATS,
+        remix_song,
+    )
+    from refm.engines.mureka import REMIX_MODELS
+
+    parser = argparse.ArgumentParser(
+        prog="refm remix",
+        description="调用 Mureka API 对已有音频执行 Remix",
+    )
+    parser.add_argument(
+        "source",
+        help="要 Remix 的音频文件, 支持 mp3 和 m4a",
+    )
+    parser.add_argument(
+        "--prompt",
+        default=None,
+        help="Remix 提示词, 最长 1024 个字符",
+    )
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="Remix 模型, 可选 " + ", ".join(REMIX_MODELS),
+    )
+    parser.add_argument("--lyrics", default=None, help="歌词文本, 可选")
+    parser.add_argument(
+        "--lyrics-file",
+        type=Path,
+        default=None,
+        help="从 UTF-8 文件读取歌词",
+    )
+    parser.add_argument("--n", type=int, default=1, help="生成数量, 1-3")
+    parser.add_argument(
+        "--format",
+        dest="format",
+        choices=FORMATS,
+        default="wav",
+        help="下载格式",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="下载目录, 默认在当前目录下创建 generated",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT_SEC,
+        help="等待任务的超时秒数",
+    )
+    parser.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    args = parser.parse_args(argv)
+
+    if args.prompt is None or not args.prompt.strip():
+        print("remix 需要 --prompt", file=sys.stderr)
+        return 2
+    if args.lyrics is not None and args.lyrics_file is not None:
+        print("--lyrics 与 --lyrics-file 不能同时使用", file=sys.stderr)
+        return 2
+
+    lyrics = args.lyrics
+    if args.lyrics_file is not None:
+        try:
+            lyrics = args.lyrics_file.expanduser().read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            print(f"读取歌词文件失败: {exc}", file=sys.stderr)
+            return 2
+
+    output_dir = args.output if args.output is not None else Path.cwd() / "generated"
+
+    try:
+        result = remix_song(
+            args.source,
+            args.prompt,
+            output_dir=output_dir,
+            model=args.model,
+            lyrics=lyrics,
+            n=args.n,
+            format=args.format,
+            timeout=args.timeout,
+        )
+    except AnalysisError as exc:
+        print(f"Remix 失败: {exc}", file=sys.stderr)
+        return 1
+
+    _emit_generation_result(result, args.json)
+    return 0
+
+
+def _run_setup(argv: list[str]) -> int:
+    from refm.engines.ace import AceError
+    from refm.engines.ace_install import (
+        ARCHIVE_NAME,
+        default_install_dir,
+        find_install,
+        install_windows,
+    )
+
+    parser = argparse.ArgumentParser(
+        prog="refm setup",
+        description="安装 ACE Music 本地生成环境",
+    )
+    parser.add_argument("target", choices=("ace",), help="要安装的组件")
+    parser.add_argument(
+        "--yes",
+        "-y",
+        action="store_true",
+        help="跳过确认直接安装",
+    )
+    parser.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    args = parser.parse_args(argv)
+
+    existing = find_install()
+    if existing is not None:
+        if args.json:
+            payload = {
+                "target": args.target,
+                "path": existing.path,
+                "version": existing.version,
+                "newly_installed": False,
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"ACE Music 已安装: {existing.path}")
+            if existing.version:
+                print(f"版本: {existing.version}")
+        return 0
+
+    if os.name != "nt":
+        print("ACE Music 自动安装目前仅支持 Windows", file=sys.stderr)
+        return 1
+
+    if not args.yes:
+        if args.json:
+            print("--json 安装需要同时提供 --yes", file=sys.stderr)
+            return 2
+        print(
+            f"将下载官方安装包 {ARCHIVE_NAME}, 安装到 {default_install_dir()}"
+        )
+        print(
+            "首次安装会执行 acemusic setup 和 acemusic download, "
+            "准备 Python 环境并下载模型权重, 需要约 13 GB 以上磁盘空间和网络连接。"
+        )
+        try:
+            answer = input("是否继续? [y/N] ").strip().lower()
+        except EOFError:
+            answer = ""
+        if answer not in {"y", "yes"}:
+            print("已取消", file=sys.stderr)
+            return 1
+
+    try:
+        if args.json:
+            result = install_windows(
+                log=lambda message: print(message, file=sys.stderr)
+            )
+        else:
+            result = install_windows(log=print)
+    except AceError as exc:
+        print(f"安装失败: {exc}", file=sys.stderr)
+        return 1
+
+    if args.json:
+        payload = {
+            "target": args.target,
+            "path": result.path,
+            "version": result.version,
+            "newly_installed": result.newly_installed,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"路径: {result.path}")
+        if result.version:
+            print(f"版本: {result.version}")
+        print("安装完成, 可直接运行 refm generate 使用 ACE Music")
+    return 0
+
+
 def _run_mcp(argv: list[str]) -> int:
     if argv:
         print("mcp 不接受参数", file=sys.stderr)
@@ -601,6 +1043,18 @@ def main(argv: list[str] | None = None) -> int:
     # 以 stdio 启动 MCP 服务
     if args[0] == "mcp":
         return _run_mcp(args[1:])
+
+    # 生成歌曲 (ACE Music 或 Mureka)
+    if args[0] == "generate":
+        return _run_generate(args[1:])
+
+    # 对已有音频执行 Remix (Mureka)
+    if args[0] == "remix":
+        return _run_remix(args[1:])
+
+    # 安装 ACE Music 本地生成环境
+    if args[0] == "setup":
+        return _run_setup(args[1:])
 
     print(f"未知命令: {args[0]}", file=sys.stderr)
     print(USAGE, file=sys.stderr)

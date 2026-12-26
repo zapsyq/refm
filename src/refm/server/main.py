@@ -11,6 +11,12 @@ from refm.application.analysis import save_analysis
 from refm.application.bpm import estimate_bpm
 from refm.application.chords import analyze_chords
 from refm.application.errors import AnalysisError, AudioImportError
+from refm.application.generation import (
+    DEFAULT_TIMEOUT_SEC,
+    generate_song,
+    remix_song,
+    resume_generation,
+)
 from refm.application.importing import import_audio
 from refm.application.key import estimate_key
 from refm.application.midi import transcribe_audio
@@ -21,12 +27,15 @@ from refm.application.workspace import prepare_project, resolve_workspace
 from refm.contracts.tools import (
     BPM_TOOL,
     CHORDS_TOOL,
+    GENERATE_TOOL,
     KEY_TOOL,
     MIDI_TOOL,
+    REMIX_TOOL,
     SPLIT_TOOL,
     STEMS_TOOL,
     STRUCTURE_TOOL,
 )
+from refm.domain.generation import GenerationResult
 from refm.encoding import configure_stdio
 
 mcp = MCPServer("refm")
@@ -281,6 +290,101 @@ def split(
         "manifest_path": result.manifest_path,
         "sections": [asdict(cut) for cut in result.sections],
     }
+
+
+def _generation_payload(result: GenerationResult) -> dict:
+    """组装生成或 Remix 工具返回值"""
+    return {
+        "engine": result.engine,
+        "model": result.model,
+        "task_id": result.task_id,
+        "songs": [asdict(song) for song in result.songs],
+        "metadata_path": result.metadata_path,
+    }
+
+
+@mcp.tool(
+    name=GENERATE_TOOL.name,
+    title=GENERATE_TOOL.title,
+    description=GENERATE_TOOL.description,
+)
+def generate(
+    output_dir: str,
+    prompt: str = "",
+    engine: Literal["ace", "mureka"] | None = None,
+    model: str | None = None,
+    lyrics: str | None = None,
+    styles: list[str] | None = None,
+    n: int = 1,
+    duration: int | None = None,
+    seed: int | None = None,
+    format: Literal["wav", "flac", "mp3"] = "wav",
+    melody: str | None = None,
+    task_id: str | None = None,
+    timeout: float = DEFAULT_TIMEOUT_SEC,
+) -> dict:
+    """调用本地 ACE Music 服务或 Mureka API 生成歌曲"""
+    try:
+        if task_id is not None:
+            result = resume_generation(
+                task_id,
+                output_dir=output_dir,
+                engine=engine,
+                format=format,
+                timeout=timeout,
+            )
+        else:
+            result = generate_song(
+                prompt,
+                output_dir=output_dir,
+                engine=engine,
+                model=model,
+                lyrics=lyrics,
+                styles=styles,
+                n=n,
+                duration=duration,
+                seed=seed,
+                format=format,
+                melody=melody,
+                timeout=timeout,
+            )
+    except AnalysisError as exc:
+        raise _error(GENERATE_TOOL.name, exc) from exc
+
+    return _generation_payload(result)
+
+
+@mcp.tool(
+    name=REMIX_TOOL.name,
+    title=REMIX_TOOL.title,
+    description=REMIX_TOOL.description,
+)
+def remix(
+    source: str,
+    prompt: str,
+    output_dir: str,
+    model: str | None = None,
+    lyrics: str | None = None,
+    n: int = 1,
+    format: Literal["wav", "flac", "mp3"] = "wav",
+    timeout: float = DEFAULT_TIMEOUT_SEC,
+) -> dict:
+    """调用 Mureka API 对已有音频执行 Remix"""
+    try:
+        result = remix_song(
+            source,
+            prompt,
+            output_dir=output_dir,
+            model=model,
+            lyrics=lyrics,
+            n=n,
+            format=format,
+            timeout=timeout,
+        )
+    except AnalysisError as exc:
+        raise _error(REMIX_TOOL.name, exc) from exc
+
+    return _generation_payload(result)
 
 
 def main() -> None:
