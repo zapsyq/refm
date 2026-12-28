@@ -29,7 +29,7 @@ REFM 不托管、不分发任何模型权重；各权重的获取方式以第三
 - **MuScriptor**：代码为 MIT License；权重为 CC BY-NC 4.0，仅限非商业用途，需在 Hugging Face 接受许可，由 MuScriptor 自行下载；REFM 不分发。
 - **Beat This**：代码为 MIT License；权重未单独声明，按项目 MIT 许可使用；训练数据含受版权保护或限制性许可的素材；权重由 Beat This 自行下载；REFM 不分发。Beat This 为 MuScriptor 的传递依赖，用于节拍检测。
 
-`generate` 的默认 `ace` 引擎连接本机 ACE Music 服务；ACE Music V1 Flash 为独立程序，由用户自行安装并受其社区许可约束，REFM 不分发。`mureka` 引擎与 `remix` 通过 Mureka API 生成歌曲，使用旋律生成或 Remix 时会将旋律文件或源音频上传至 Mureka；不随 REFM 分发模型权重；使用该服务须遵守 Mureka 的服务条款、计费规则与内容政策，生成内容的权利与责任由您与 Mureka 之间确定。
+`generate` 的默认 `ace` 引擎连接本机 ACE Music 服务；ACE Music 为独立程序，由用户自行安装并受其社区许可约束，REFM 不分发。`mureka` 引擎与 `remix` 通过 Mureka API 生成歌曲，使用旋律生成或 Remix 时会将旋律文件或源音频上传至 Mureka；REFM 不分发其模型权重；使用该服务须遵守 Mureka 的服务条款、计费规则与内容政策，生成内容的权利与责任由您与 Mureka 之间确定。
 
 ## 免责与责任限制
 

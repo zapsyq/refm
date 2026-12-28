@@ -100,14 +100,14 @@ A model must produce the four stems (vocals, drums, bass, other) or the run fail
 | `ace` (default) | Connects to a local ACE Music service (HTTP API, `http://127.0.0.1:23765`) | `ace-music-v1-flash` (default), `ace-step-1.5`, `yue2`, `ace-step-1.0` |
 | `mureka` | Calls the [Mureka API](https://platform.mureka.cn/docs/api/operations/post-v1-song-easy-generate.html) | `auto`, `mureka-7.6`, `mureka-o2`, `mureka-8`, `mureka-9`, `mureka-9.5` |
 
-ACE Music V1 Flash is a separate program and must be installed. On Windows, run `refm setup ace` to install it automatically: it downloads the official `acemusic-windows-amd64.zip`, verifies its SHA-256, installs `acemusic.exe` to `%USERPROFILE%\.local\bin` (override with `ACEMUSIC_INSTALL_DIR`), and runs `acemusic setup` and `acemusic download` to prepare the Python environment and model weights (requires about 13 GB of disk space and a network connection; `--yes` skips confirmation and `--json` prints the result). On other platforms, follow the official ACE Music installation instructions for now.
+ACE Music is a standalone program and must be installed separately. On Windows, run `refm setup ace` to install it automatically: the command downloads the official `acemusic-windows-amd64.zip`, verifies its SHA-256, installs `acemusic.exe` to `%USERPROFILE%\.local\bin` (configurable via the `ACEMUSIC_INSTALL_DIR` environment variable), and then runs `acemusic setup` and `acemusic download` to prepare the Python environment and model weights (requires approximately 13 GB of free disk space and a network connection; `--yes` skips confirmation and `--json` outputs the result). On other platforms, install ACE Music according to the official ACE Music documentation.
 
-When the `ace` engine is used, REFM probes `127.0.0.1:23765–23784`: an already running service is reused as-is; if none is running, REFM runs `acemusic service start` automatically and stops the service it started when the operation finishes (a service that was already running is left untouched). If `acemusic` is not on PATH or in the desktop install directory, set `ACEMUSIC_BIN` to the executable; `ACEMUSIC_URL` points to an existing service (disabling auto-start and automatic model installation). The `mureka` engine requires the `MUREKA_API_KEY` environment variable, and `MUREKA_BASE_URL` overrides the default `https://api.mureka.cn`.
+When the `ace` engine is invoked, REFM probes ports `127.0.0.1:23765–23784`: an already running service is reused directly; if no service is running, REFM automatically executes `acemusic service start` and stops the service it started when the operation completes (an already running service is left running). If `acemusic` is not on PATH or in the desktop installation directory, `ACEMUSIC_BIN` can specify the executable path. `ACEMUSIC_URL` specifies the address of an already running ACE Music service; when set, REFM does not automatically start or stop the service and does not automatically install models; the service and models must be prepared in advance by the user. The `mureka` engine requires the `MUREKA_API_KEY` environment variable; `MUREKA_BASE_URL` can override the default `https://api.mureka.cn`.
 
-When switching models, `ace` uses the ACE Music settings API and waits for its service to restart; if the target model is not installed, it automatically runs `acemusic setup`/`download` to download and install it (which may require several GB of disk space and network access); if the service fails to start and the target model is missing, REFM installs the model first and retries startup. A service whose model was fixed by command-line flags cannot be switched through the API. Without `--model`, `ace-music-v1-flash` is used. `refm generate --list-models` reads the current model and installation status from the ACE Music service (also starting and stopping it automatically when needed); `--engine mureka --list-models` lists the models supported by Mureka.
+When switching models, `ace` switches via the ACE Music settings API and waits for the service to restart; if the target model is not installed, it automatically invokes `acemusic setup`/`download` to download and install it (which may require several GB of disk space and network access); if the service fails to start and the target model is missing, REFM will attempt to install the model and retry startup. A service whose model is specified via command-line arguments cannot be switched through the API. If `--model` is not specified, `ace-music-v1-flash` is used. `refm generate --list-models` reads the current model and installation status from the ACE Music service (also automatically starting and stopping the service when it is not running); `--engine mureka --list-models` lists the models supported by Mureka.
 
 ```bash
-# Local ACE Music V1 Flash (default engine)
+# Local ACE Music (default engine)
 refm generate "sunset synthwave, female vocal" --styles edm --n 1 --output ./generated
 
 # Mureka cloud
@@ -179,9 +179,9 @@ REFM analyzes only the files specified by the user and does not maintain a song 
 | `split` | Split audio by section label or time range |
 | `midi` | Audio-to-MIDI transcription |
 | `chords` | Quantize MIDI into sustained chords |
-| `generate` | Generate and download songs through ACE Music or Mureka; supports resume, melody/MIDI-to-song, and automatic analysis |
+| `generate` | Generate and download songs through ACE Music or Mureka; supports resume and melody/MIDI-to-song |
 | `remix` | Remix existing audio through Mureka |
-| `setup` | Install the ACE Music local generation environment (`setup ace` on Windows for now) |
+| `setup` | Install the ACE Music local generation environment (`setup ace` is currently supported only on Windows) |
 
 ## MCP
 
@@ -246,7 +246,7 @@ For commercial use, use Basic Pitch and avoid S-KEY key detection (non-commercia
 
 Some pymss catalog models are trained on MUSDB18 or other restricted data and are typically non-commercial. See [THIRD_PARTY_NOTICES.en.md](THIRD_PARTY_NOTICES.en.md) and [DISCLAIMER.en.md](DISCLAIMER.en.md) for the full statements.
 
-The `ace` engine of `generate` connects to a local ACE Music service; ACE Music V1 Flash is a separate program subject to its community license and is not distributed by REFM. The `mureka` engine and `remix` call the hosted Mureka API; no model weights are distributed with REFM for this feature, and use is subject to Mureka's terms of service and billing.
+The `ace` engine of `generate` connects to a local ACE Music service; ACE Music is a standalone program subject to its community license, and REFM does not distribute it. The `mureka` engine and `remix` call the hosted Mureka API; REFM does not distribute its model weights, and use is subject to Mureka's terms of service and billing rules.
 
 ## FAQ
 
